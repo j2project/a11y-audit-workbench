@@ -2,6 +2,8 @@
 
 # Accessibility Audit Workbench
 
+[![Check and publish](https://github.com/j2project/a11y-audit-workbench/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/j2project/a11y-audit-workbench/actions/workflows/check.yml)
+
 Paste a page or pick a sample, and this tool checks it for accessibility problems. Beside what it found, it shows what a person still has to look at, and what nobody has checked.
 
 **[Try it](https://j2project.github.io/a11y-audit-workbench/)** · [Technical specification](docs/technical-specification.md) · [Design decisions](docs/design-decisions.md) · [Release notes](docs/releases/0.1.0.md)
@@ -49,7 +51,7 @@ A tool says “0 problems”, and the page gets called accessible. But software 
 You need Node 22 or newer. There’s no account to create and no key to add.
 
 ```console
-npm install
+npm ci
 npm run dev
 ```
 
