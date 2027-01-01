@@ -1,0 +1,343 @@
+/* Accessibility Audit Workbench: only what this app needs beyond the shared system. */
+.about-list {
+  list-style: revert;
+  padding-inline-start: 1.25em;
+  display: grid;
+  gap: var(--space-1);
+}
+.about-list li,
+.item,
+.compare__item {
+  overflow-wrap: anywhere;
+}
+code,
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.intro {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 62ch;
+}
+
+/* The three samples. The first one is the point of the tool. */
+.samples,
+.compare {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.sample {
+  grid-template-rows: auto 1fr;
+}
+.sample[data-first] {
+  border: 2px solid var(--evidence-framework);
+  grid-template-rows: auto auto 1fr;
+}
+.sample h2,
+.pile__title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.sample__press {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.sample__press a {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.35rem;
+  min-block-size: var(--target);
+}
+.sample__press a .j-icon,
+.question a + .j-icon {
+  vertical-align: -0.2em;
+}
+
+/* With text at twice the size, a button on a phone needs a second line. */
+main .j-btn {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+/* Three piles of the same size, as in docs/images/architecture.svg */
+.piles__title {
+  font-size: 1.0625rem;
+}
+.piles {
+  display: grid;
+  /* Without the zero, a long word at twice the text size would push the pile over the edge of a phone. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.pile {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 0.75rem;
+  min-block-size: 5.25rem;
+  padding: 0.7rem 1rem;
+  border: 2px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  text-align: start;
+}
+.pile > .j-icon {
+  color: var(--tone);
+}
+.pile__count {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.pile__title {
+  font-weight: 650;
+  font-size: 1.0625rem;
+}
+.pile__text {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+}
+.pile:hover {
+  border-color: var(--tone);
+}
+.pile[aria-pressed='true'] {
+  border-color: var(--tone);
+  background: var(--tone-bg);
+  box-shadow: inset 0 0 0 1px var(--tone);
+}
+.answered {
+  display: grid;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+.answered .pile {
+  min-block-size: var(--target);
+  padding-block: 0.4rem;
+}
+.answered .pile__count {
+  font-size: 1.25rem;
+}
+.answered .pile__text {
+  display: none;
+}
+@media (min-width: 44em) {
+  .piles {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-4);
+  }
+  .answered {
+    grid-template-columns: calc((100% - 2 * var(--space-4)) / 3) 1fr;
+  }
+}
+
+/* The finding and the page side by side */
+.work {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+.work > * {
+  min-inline-size: 0;
+}
+@media (min-width: 62em) {
+  .work:not([data-running]) {
+    grid-template-columns: minmax(20rem, 5fr) 7fr;
+  }
+  .work:not([data-running]) .page {
+    position: sticky;
+    inset-block-start: 5rem;
+  }
+  .page .page__back,
+  .item .item__go {
+    display: none;
+  }
+}
+.running {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 14rem;
+  max-inline-size: 28rem;
+}
+.running progress {
+  inline-size: 100%;
+  block-size: 0.6rem;
+  accent-color: var(--text-primary);
+}
+
+/* The list */
+.items,
+.groups {
+  display: grid;
+  gap: var(--space-2);
+}
+.groups {
+  gap: var(--space-5);
+}
+.group {
+  display: grid;
+  gap: var(--space-2);
+}
+.item {
+  border: 1px solid var(--border-decorative);
+  border-inline-start: 4px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+.item[data-open] {
+  border-color: var(--tone);
+}
+.item__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: var(--target);
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  line-height: 1.35;
+}
+.item__head:hover {
+  background: var(--surface-muted);
+}
+.item__head > .j-icon {
+  margin-inline-start: auto;
+}
+.item[data-open] > .item__head > .j-icon {
+  transform: rotate(180deg);
+}
+.item__title {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  font-weight: 600;
+}
+.item__sub {
+  font-weight: 400;
+}
+.item__sub code {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.item__body {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0.35rem 0.9rem 1rem;
+}
+.question__ask {
+  font-size: 1.125rem;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.look__title {
+  font-weight: 650;
+}
+.look {
+  display: grid;
+  gap: var(--space-1);
+}
+.look .j-btn {
+  justify-content: start;
+  inline-size: 100%;
+  text-align: start;
+  font-weight: 500;
+  line-height: 1.35;
+  border-radius: var(--radius-md);
+  border-color: var(--border-decorative);
+}
+.look .j-btn > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.look .j-btn > .look__kind {
+  flex: none;
+  font-weight: 650;
+}
+
+/* The page as a picture, with the mark drawn over it. The mark isn’t part of the page. */
+.page {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: var(--space-3);
+}
+.page__view {
+  max-block-size: clamp(16rem, 46vh, 30rem);
+  overflow: auto;
+  border: 1px solid var(--border-structural);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+.work[data-running] .page__view {
+  max-inline-size: 48rem;
+}
+.page__sheet {
+  position: relative;
+  overflow: hidden;
+}
+.page iframe {
+  display: block;
+  border: 0;
+  background: Canvas;
+  color-scheme: light;
+  transform-origin: 0 0;
+}
+.page__mark {
+  position: absolute;
+  outline: 3px solid var(--p-amber-700);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--p-amber-400) 45%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.page__mark[data-tone='person'] {
+  outline-color: var(--p-indigo-700);
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--p-periwinkle-300) 55%, transparent);
+}
+.code {
+  display: grid;
+  gap: var(--space-1);
+}
+.code pre {
+  margin: 0;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  line-height: 1.55;
+}
+.code[data-tone='person'] mark {
+  background: var(--evidence-framework-bg);
+  box-shadow: 0 0 0 0.2em var(--evidence-framework-bg);
+  border-color: var(--evidence-framework);
+}
+
+.compare__with {
+  max-inline-size: 34rem;
+}
+.compare__item {
+  display: grid;
+  gap: 0.15rem;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--border-subtle);
+}
+@media (forced-colors: active) {
+  .pile[aria-pressed='true'],
+  .page__mark {
+    outline: 3px solid Highlight;
+  }
+}
+
+/* These keep their own width in a column. */
+.signed .j-badge,
+.compare__with .j-btn {
+  justify-self: start;
+}

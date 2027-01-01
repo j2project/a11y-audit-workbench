@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="refresh" content="300">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Book a visit | Juniper Street Clinic</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 17px/1.5 Georgia, "Times New Roman", serif; color: #20302a; background: #fbf9f4; }
+      .skip { position: absolute; left: -999px; }
+      .skip:focus { left: 8px; top: 8px; padding: 8px 12px; background: #fff; }
+      header { padding: 18px 28px; color: #fff; background: linear-gradient(100deg, #1f4a3d, #2f6d5a); }
+      header p { margin: 0; font-size: 22px; font-weight: bold; }
+      nav ul { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 0; padding: 0; list-style: none; }
+      nav a { display: inline-block; padding: 6px 0; color: #fff; text-decoration: underline; }
+      main { padding: 22px 28px 34px; }
+      h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.2; }
+      h2 { margin: 0 0 8px; font-size: 21px; }
+      .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; margin-top: 18px; }
+      .field { display: block; margin-bottom: 14px; }
+      .field label, .field .text { display: block; margin-bottom: 4px; font-weight: bold; }
+      input, select { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; border: 1px solid #5b6b64; border-radius: 6px; background: #fff; }
+      .hint { margin: 0; color: #a3aca7; }
+      .week { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; font-weight: bold; }
+      .week button { width: 44px; height: 44px; border: 0; background: none; color: #1f4a3d; }
+      .days { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; padding: 0; list-style: none; }
+      .days button { width: 20px; height: 20px; padding: 0; font-size: 13px; border: 1px solid #1f4a3d; border-radius: 6px; background: #fff; color: #1f4a3d; }
+      .send { min-height: 48px; padding: 10px 22px; font: inherit; font-weight: bold; color: #fff; background: #1f4a3d; border: 0; border-radius: 6px; }
+      aside img { display: block; width: 100%; height: auto; border-radius: 8px; }
+      aside h2, aside h4 { margin: 18px 0 8px; font-size: 21px; }
+      a { color: #3d5a4e; text-decoration: none; }
+      footer { padding: 18px 28px; background: #ece7da; }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the form</a>
+    <header>
+      <p>Juniper Street Clinic</p>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="#book">Book a visit</a></li>
+          <li><a href="#cancel">Cancel a visit</a></li>
+          <li><a href="#results">Test results</a></li>
+          <li><a href="#search"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm5 11l5 5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></a></li>
+        </ul>
+      </nav>
+    </header>
+    <main id="content">
+      <h1>Book a visit</h1>
+      <p class="hint">Takes about three minutes. We call back within one work day.</p>
+      <div class="cols">
+        <form action="#sent">
+          <h2>About you</h2>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="full-name" autocomplete="name">
+          </div>
+          <div class="field">
+            <span class="text">Phone number</span>
+            <input id="phone" name="phone" type="tel" autocomplete="tel">
+          </div>
+          <div class="field">
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="e-mail">
+          </div>
+          <div class="field">
+            <span class="text">Reason for the visit</span>
+            <select id="reason" name="reason">
+              <option>Check-up</option>
+              <option>New problem</option>
+              <option>Vaccination</option>
+            </select>
+          </div>
+          <h2>Day in January</h2>
+          <div class="week">
+            <button type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+            <span>January 11 to 15</span>
+            <button type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+          </div>
+          <ul class="days">
+            <p>Choose a day:</p>
+            <li><button type="button">11</button></li>
+            <li><button type="button">12</button></li>
+            <li><button type="button">13</button></li>
+            <li><button type="button">14</button></li>
+            <li><button type="button">15</button></li>
+          </ul>
+          <button class="send">Ask for this visit</button>
+        </form>
+        <aside aria-label="Before you come">
+          <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 200'%3E%3Crect width='320' height='200' fill='%23dcebe4'/%3E%3Crect x='40' y='40' width='190' height='130' fill='%23f7f3ea' stroke='%232d5a4c' stroke-width='3'/%3E%3Cpath d='M30 42h210l-20-22H50z' fill='%232d5a4c'/%3E%3Crect x='150' y='88' width='46' height='82' fill='%239cc4d8' stroke='%232d5a4c' stroke-width='3'/%3E%3Cpath d='M173 88v82' stroke='%232d5a4c' stroke-width='3'/%3E%3Crect x='60' y='70' width='56' height='36' fill='%239cc4d8' stroke='%232d5a4c' stroke-width='3'/%3E%3Cpath d='M196 170h110v-8z' fill='%23b9a98a'/%3E%3Cpath d='M200 150l104 10' stroke='%232d5a4c' stroke-width='4'/%3E%3Cpath d='M0 170h320v30H0z' fill='%23c9c3b4'/%3E%3Crect x='246' y='60' width='56' height='34' rx='4' fill='%231d4f91'/%3E%3Ccircle cx='270' cy='70' r='4' fill='%23fff'/%3E%3Cpath d='M270 75v8h8l4 6M264 78a8 8 0 1 0 12 9' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M274 94v70' stroke='%235b6b64' stroke-width='4'/%3E%3C/svg%3E" width="320" height="200">
+          <h4>Getting here</h4>
+          <p>The side entrance has a ramp. Bus 14 stops in front of it. See <a href="#map">the map of the entrances</a>.</p>
+          <h2>Opening hours</h2>
+          <p>Monday to Friday, 8 a.m. to 5 p.m.</p>
+        </aside>
+      </div>
+    </main>
+    <footer>Questions? Call 555-0142.</footer>
+  </body>
+</html>
