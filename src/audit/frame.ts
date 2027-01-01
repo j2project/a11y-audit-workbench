@@ -51,24 +51,24 @@ export const sizeOf = (source: string) => new TextEncoder().encode(source).lengt
 /** Rounded up, so a page just over the limit doesn’t look as if it fits. */
 export const inKb = (bytes: number) => `${Math.ceil(bytes / 1000)} kB`;
 
-/** Walks through all elements once, in the order of the page. */
-function tooDeep(root: Element): boolean {
-  let at: Element | null = root;
-  let depth = 1;
-  while (at) {
-    if (depth > MOST_DEPTH) return true;
-    if (at.firstElementChild) {
-      at = at.firstElementChild;
+/**
+ * Goes through all elements once. A form shows its fields under their names, so a field named “parentElement” would
+ * send a walk from element to element in circles. A tree walker asks the browser and not the element.
+ */
+function tooDeep(doc: Document): boolean {
+  const walk = Document.prototype.createTreeWalker.call(doc, doc, NodeFilter.SHOW_ELEMENT);
+  let depth = 0;
+  for (;;) {
+    if (walk.firstChild()) {
       depth++;
+      if (depth > MOST_DEPTH) return true;
       continue;
     }
-    while (at && !at.nextElementSibling) {
-      at = at.parentElement;
+    while (!walk.nextSibling()) {
+      if (!walk.parentNode()) return false;
       depth--;
     }
-    at = at?.nextElementSibling ?? null;
   }
-  return false;
 }
 
 /**
@@ -81,11 +81,11 @@ function tangled(source: string): boolean {
   const start = performance.now();
   trial.open();
   for (let i = 0; i < source.length; i += 2_000) {
-    trial.write(source.slice(i, i + 2_000)); // eslint-disable-line @typescript-eslint/no-deprecated -- the only way to read a page in pieces. This one is never shown, and nothing in it runs or loads
+    Document.prototype.write.call(trial, source.slice(i, i + 2_000)); // eslint-disable-line @typescript-eslint/no-deprecated -- the only way to read a page in pieces. This one is never shown, and nothing in it runs or loads
     if (elements.length > MOST_ELEMENTS || performance.now() - start > MOST_TIME) return true;
   }
   // The time alone would let a page through on a fast computer and refuse it on a slow one.
-  return tooDeep(trial.documentElement);
+  return tooDeep(trial);
 }
 
 export function refusal(source: string): Refusal | null {

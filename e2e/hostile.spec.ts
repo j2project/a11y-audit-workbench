@@ -190,6 +190,20 @@ test('R7 R11 no name that a form can carry knocks out a check', async ({ page })
   await expect(page.getByText(/didn’t run\. Everything/)).toHaveCount(0);
 });
 
+test('R7 R13 no name that a page can carry knocks out the first reading', async ({ page }) => {
+  await page.goto('/');
+  const names = await page.evaluate(() => {
+    const all: string[] = [];
+    for (let o: unknown = Document.prototype; o; o = Object.getPrototypeOf(o))
+      all.push(...Object.getOwnPropertyNames(o));
+    return all.filter((name) => /^[a-z]\w*$/i.test(name));
+  });
+  expect(names.length).toBeGreaterThan(200);
+  // The page is read in pieces of 2,000 letters, so the names are there before the next piece is read.
+  const form = (name: string) => `<form name="${name}"></form>`;
+  await auditCode(page, wrap(names.map(form).join('') + '<p>Some text</p>'.repeat(300)));
+  await expect(page.getByText(/didn’t run\. Everything/)).toHaveCount(0);
+});
 /** A message in exactly the shape the tool takes. In each test below, only the one thing that is named is wrong with it. */
 const FORGED = 'https://forged.example/';
 const forged = (key: string) => ({
