@@ -1,4 +1,4 @@
-import { markPlaces } from './places';
+import { PLACE, cut, markPlaces } from './places';
 
 /**
  * Builds the closed frame for a page that somebody pasted. The page isn’t trusted.
@@ -8,6 +8,13 @@ export const LIMIT = 200_000;
 /** The page is checked at one width, so two audits can be compared. */
 export const WIDTH = 768;
 export const HEIGHT = 900;
+
+/** Chosen by measuring. Above these, this tab stood still for seconds, before the clock of the audit could start. */
+export const MOST_TAGS = 20_000;
+/** A page needs one “base” and some dozens of the others. Each “base” makes the browser look through all of them again. */
+export const MOST_UNWANTED = 1_000;
+const MOST_ELEMENTS = 30_000;
+const MOST_TIME = 1_000;
 
 export type RemovedKind = 'link' | 'base' | 'http-equiv' | 'noscript' | 'inner page' | 'name';
 export interface Removed {
@@ -26,22 +33,47 @@ export interface Prepared {
   readonly html: string;
   readonly removed: readonly Removed[];
   readonly movesOn: MovesOn | null;
+  /** Parts of the page that a check can’t get into: closed shadow roots. */
+  readonly closed: number;
 }
 
 export type Refusal =
   | { readonly why: 'empty' }
   | { readonly why: 'noCode' }
-  | { readonly why: 'tooLarge'; readonly size: number };
+  | { readonly why: 'tooLarge'; readonly size: number }
+  | { readonly why: 'tooManyTags'; readonly tags: number }
+  | { readonly why: 'tooManyUnwanted'; readonly tags: number }
+  | { readonly why: 'tangled' };
 
 export const sizeOf = (source: string) => new TextEncoder().encode(source).length;
 /** Rounded up, so a page just over the limit doesn’t look as if it fits. */
 export const inKb = (bytes: number) => `${Math.ceil(bytes / 1000)} kB`;
 
+/**
+ * A few kilobytes of tags that are never closed can grow into a hundred thousand elements, and deep nesting makes the
+ * browser slow. The code alone doesn’t show that. So it’s read once in small pieces, which can be stopped in between.
+ */
+function tangled(source: string): boolean {
+  const trial = document.implementation.createHTMLDocument('');
+  const elements = trial.getElementsByTagName('*');
+  const start = performance.now();
+  trial.open();
+  for (let i = 0; i < source.length; i += 2_000) {
+    trial.write(source.slice(i, i + 2_000)); // eslint-disable-line @typescript-eslint/no-deprecated -- the only way to read a page in pieces. This one is never shown, and nothing in it runs or loads
+    if (elements.length > MOST_ELEMENTS || performance.now() - start > MOST_TIME) return true;
+  }
+  return false;
+}
+
 export function refusal(source: string): Refusal | null {
   if (source.trim() === '') return { why: 'empty' };
   const size = sizeOf(source);
   if (size > LIMIT) return { why: 'tooLarge', size };
-  return /<[a-z!]/i.test(source) ? null : { why: 'noCode' };
+  if (!/<[a-z!]/i.test(source)) return { why: 'noCode' };
+  const { tags, unwanted } = markPlaces(source);
+  if (unwanted > MOST_UNWANTED) return { why: 'tooManyUnwanted', tags: unwanted };
+  if (tags > MOST_TAGS) return { why: 'tooManyTags', tags };
+  return tangled(source) ? { why: 'tangled' } : null;
 }
 
 /** Everything is off, and then only this is allowed. The runner is named by its full address. */
@@ -77,6 +109,17 @@ function rootsOf(root: Document | DocumentFragment): (Document | DocumentFragmen
   return [root, ...inside.flatMap((t) => rootsOf(t.content))];
 }
 
+/** A closed part keeps the checks out. What is in a template that isn’t a part of the page doesn’t count. */
+function closedParts(root: Document | DocumentFragment): number {
+  let closed = 0;
+  for (const el of all(root, 'template[shadowrootmode]')) {
+    const mode = read(el, 'shadowrootmode')?.toLowerCase();
+    if (mode === 'closed') closed++;
+    if (mode === 'open' && el instanceof HTMLTemplateElement) closed += closedParts(el.content);
+  }
+  return closed;
+}
+
 /** Names that would hide a part of a form from the checks. A form shows its fields under their names. */
 const FORM_PARTS = new Set(
   'attributes childNodes children classList className closest contains firstChild firstElementChild getAttribute getBoundingClientRect getClientRects getRootNode hasAttribute hasAttributes hasChildNodes id isConnected lastChild localName matches namespaceURI nextSibling nodeName nodeType nodeValue offsetHeight offsetParent offsetWidth ownerDocument parentElement parentNode previousSibling querySelector querySelectorAll removeAttribute setAttribute shadowRoot style tagName textContent'.split(
@@ -84,7 +127,9 @@ const FORM_PARTS = new Set(
   ),
 );
 const NAMED = 'img[name], form[name], embed[name], object, iframe[name]';
-const FIELDS = 'form :is(input, button, select, textarea, fieldset, output, img)';
+/** A field belongs to the form around it, or to the one that its “form” attribute names. */
+const FIELDS =
+  'form :is(input, button, select, textarea, fieldset, output, object, img), :is(input, button, select, textarea, fieldset, output, object)[form]';
 
 function freeNames(root: Document | DocumentFragment, removed: Removed[]) {
   const free = (el: Element, hides: (name: string) => boolean) => {
@@ -100,7 +145,7 @@ function freeNames(root: Document | DocumentFragment, removed: Removed[]) {
 }
 
 const placeOf = (el: Element) => {
-  const at = Number.parseInt(read(el, 'data-workbench-at') ?? '', 10);
+  const at = Number.parseInt(read(el, PLACE) ?? '', 10);
   return Number.isNaN(at) ? null : at;
 };
 
@@ -137,7 +182,8 @@ function clean(doc: Document) {
     for (const el of all(root, 'meta[http-equiv]')) {
       drop(el);
       const kind = (read(el, 'http-equiv') ?? '').trim().toLowerCase();
-      if (kind === 'refresh') movesOn ??= readRefresh(el);
+      // In a template it does nothing.
+      if (kind === 'refresh' && root === doc) movesOn ??= readRefresh(el);
       removed.push({ what: 'http-equiv', detail: `${kind}: ${read(el, 'content') ?? ''}` });
     }
     for (const el of all(root, 'iframe[srcdoc]')) {
@@ -185,7 +231,8 @@ export function prepare(source: string, runner: string): Prepared {
   head?.prepend(rule, script);
   return {
     html: (doctype ?? '') + rootOf(doc).outerHTML,
-    removed: removed.map((r) => ({ ...r, detail: r.detail.slice(0, 200) })),
+    removed: removed.map((r) => ({ ...r, detail: cut(r.detail, 200) })),
     movesOn,
+    closed: closedParts(doc),
   };
 }

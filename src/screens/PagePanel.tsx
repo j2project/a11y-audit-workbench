@@ -4,7 +4,7 @@ import type { Box } from '../audit/messages';
 import { excerpt } from '../audit/places';
 import { receive } from '../audit/receive';
 import type { Listener, Session } from '../audit/receive';
-import { blockedAddresses, blockedScripts, looksDifferent } from '../domain';
+import { blockedAddresses, blockedScripts, looksDifferent, moreBlocked } from '../domain';
 import type { Audit } from '../domain';
 import type { Held } from '../useAudits';
 import { Button, Heading, More, Note, StateMessage, calm } from '../system';
@@ -14,8 +14,13 @@ import type { Tone } from '../system';
 export interface Mark {
   readonly ref: number | null;
   readonly at: number | null;
+  /** The name of a formatting tag, when “at” is the place of the tag around it. */
+  readonly inside: string | null;
   readonly tone: Tone;
 }
+
+/** A page taller than this is drawn only in part. The checks look at all of it. */
+const DRAWN = 20_000;
 
 /** How large the page is drawn. Never smaller than half, so words stay readable on a phone. */
 function useScale(view: React.RefObject<HTMLDivElement | null>) {
@@ -37,13 +42,19 @@ function Code({ source, mark }: { source: string; mark: Mark | null }) {
   if (mark.at === null)
     return (
       <p className="small muted">
-        This element isn’t in the code you gave. The browser adds it by itself.
+        {mark.inside
+          ? `The tool can’t say where this <${mark.inside}> stands in the code.`
+          : 'This element isn’t in the code you gave. The browser adds it by itself.'}
       </p>
     );
   const { line, before, tag, after } = excerpt(source, mark.at);
   return (
     <figure className="code" data-tone={mark.tone}>
-      <figcaption className="small muted">In the code, line {line}</figcaption>
+      <figcaption className="small muted">
+        In the code, line {line}
+        {mark.inside &&
+          `. The tool can’t mark a <${mark.inside}>, so this is the closest tag around it`}
+      </figcaption>
       <pre>
         {before}
         <mark>{tag}</mark>
@@ -56,7 +67,8 @@ function Code({ source, mark }: { source: string; mark: Mark | null }) {
 function Missing({ audit }: { audit: Audit }) {
   const addresses = blockedAddresses(audit);
   const scripts = blockedScripts(audit);
-  const total = audit.removed.length + addresses.length + (scripts ? 1 : 0);
+  const more = moreBlocked(audit);
+  const total = audit.removed.length + addresses.length + more + (scripts ? 1 : 0);
   if (total === 0) return null;
   return (
     <More icon="filter" title={`Left out or blocked here (${total})`}>
@@ -71,6 +83,7 @@ function Missing({ audit }: { audit: Audit }) {
             Blocked connection: <code>{b.address}</code> ({b.what})
           </li>
         ))}
+        {more > 0 && <li>And {more} more connections</li>}
         {scripts > 0 && <li>Blocked: scripts inside the page</li>}
       </ul>
     </More>
@@ -121,13 +134,13 @@ export function PagePanel({
     const s = receive(frame.current, {
       begun: (...x) => latest.current.begun(...x),
       results: (x) => latest.current.results(x),
-      blocked: (x) => latest.current.blocked(x),
+      blocked: (...x) => latest.current.blocked(...x),
       place: (b) => {
         setBox(b);
         latest.current.place(b);
       },
       ended: (how, tall) => {
-        if (tall > 0) setHeight(Math.min(20_000, Math.max(200, tall)));
+        if (tall > 0) setHeight(Math.min(DRAWN, Math.max(200, tall)));
         latest.current.ended(how, tall);
       },
     });
@@ -184,7 +197,7 @@ export function PagePanel({
           className="page__view"
           data-scrolls
           role="region"
-          aria-label="The page as a picture. Its words are in the code below."
+          aria-label="The page as a picture, closed to the keyboard and to screen readers. The code of what you choose in the list is below."
           tabIndex={0} // eslint-disable-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, so the keyboard has to reach it
         >
           <div className="page__sheet" style={{ width: WIDTH * scale, height: height * scale }}>
@@ -216,6 +229,11 @@ export function PagePanel({
       )}
       {!gone && mark && !shown && (mark.ref === null || box?.ref === mark.ref) && (
         <p className="small muted">This element can’t be seen on the page. Its code is below.</p>
+      )}
+      {!gone && shown && shown.y >= height && (
+        <p className="small muted">
+          This element is further down than this picture goes. Its code is below.
+        </p>
       )}
       {looksDifferent(audit) && (
         <Note tone="check">

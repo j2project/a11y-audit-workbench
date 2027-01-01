@@ -49,11 +49,65 @@ describe('the report', () => {
     ));
 
   it('R16 starts with what wasn’t checked, before any finding', () => {
-    const titles = [...text.matchAll(/^[A-Z][A-Z ,:0-9]{12,}$/gm)].map((m) => m[0]);
+    const titles = [...text.matchAll(/^[A-Z][A-Z ,:’0-9]{12,}$/gm)].map((m) => m[0]);
     expect(titles[0]).toBe('NOT CHECKED BY ANYBODY: 49 OF 55');
     expect(titles[1]).toBe('WAITING FOR A PERSON: 3 OF 55');
-    expect(titles[2]).toBe('PROBLEMS THAT SOFTWARE FOUND, IN 1 CRITERION');
+    expect(titles[2]).toBe('PLACES WHERE SOFTWARE COULDN’T DECIDE: 0');
+    expect(titles[3]).toBe('PROBLEMS THAT SOFTWARE FOUND, IN 1 CRITERION');
   });
+
+  const both = (a: Parameters<typeof reportText>[0], ...rest: [object?, object?]) => [
+    reportText(a, rest[0] ?? {}, rest[1]),
+    new DOMParser().parseFromString(reportHtml(a, rest[0] ?? {}, rest[1]), 'text/html').body
+      .textContent,
+  ];
+
+  it('R3 lists every undecided place, also beside a problem, after an answer and for good practice', () => {
+    const at = (target: string) => place({ at: null, target });
+    const a = audit({}, [
+      { ...ran('image-alt', [at('#bad')], [at('#beside')]), unsureCount: 71 },
+      ran('color-contrast', [], [at('#answered')]),
+      ran('heading-order', [], [at('#practice')]),
+    ]);
+    for (const x of both(a, { '1.4.3': fine })) {
+      expect(x).toMatch(/places where software couldn’t decide: 73/i);
+      for (const name of ['#beside', '#answered', '#practice'])
+        expect(x).toContain(`Element: ${name}`);
+      expect(x).toContain('And 70 more places like this.');
+    }
+  });
+
+  it('R23 says before everything else what no check looked at', () => {
+    const script = { what: 'script-src-elem', address: 'inline' };
+    const first = (a: Parameters<typeof reportText>[0]) =>
+      both(a).map((x) => x.slice(0, x.search(/not checked by anybody/i)));
+    for (const x of first(audit({ empty: true, blocked: [script] }))) {
+      expect(x).toContain('The page is empty without its scripts. Software found nothing.');
+      expect(x).toContain('nothing that people see was checked');
+    }
+    for (const x of first(audit({ frames: 2, closed: 1, blocked: [script] }))) {
+      expect(x).toContain('2 frames with other pages inside. Nobody checked what is in them.');
+      expect(x).toContain('1 closed part (a shadow root). Nobody checked what is in it.');
+      expect(x).toContain('What they would add or change wasn’t checked.');
+    }
+    for (const x of first(audit())) expect(x).not.toContain('Nobody checked');
+  });
+
+  it('R24 holds what somebody has begun, and doesn’t count it as an answer', () => {
+    for (const x of both(audit(), {}, { '2.4.7': { is: 'problem', note: 'Half a sentence' } })) {
+      expect(x).toMatch(/begun by a person and not added: 1/i);
+      expect(x).toContain('Note: Half a sentence');
+      expect(x).toContain('0 of 55 answered by a person.');
+    }
+  });
+
+  it('R5 names the tag around a formatting tag, which has no place of its own', () =>
+    expect(
+      reportText(
+        audit({ source: '<p class=x><b>y</b>' }, [ran('image-alt', [place({ inside: 'b' })])]),
+        {},
+      ),
+    ).toContain('Element: <b> inside <p class=x>'));
 
   it('R16 names who answered, when, and what they looked at', () => {
     expect(text).toContain('2 of 55 answered by a person.');
@@ -72,6 +126,7 @@ describe('the report', () => {
       audit(
         {
           ended: 'stopped',
+          blockedCount: 32,
           blocked: [
             { what: 'img-src', address: 'https://a.example/x.png' },
             { what: 'script-src-attr', address: 'inline' },
@@ -86,6 +141,7 @@ describe('the report', () => {
       'img-src: https://a.example/x.png',
       'Scripts inside the page',
       'And 60 more places like this.',
+      'And 30 more.',
       'Colors may differ from the real page.',
       'GOOD PRACTICE',
       'Element: h4',

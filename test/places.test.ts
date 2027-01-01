@@ -10,10 +10,10 @@ const placesIn = (source: string) =>
 
 describe('from an element to its place in the code', () => {
   it('R5 gives each tag the place where it starts', () =>
-    expect(placesIn('<p>One<br/><b class=x>two</b>\n<img alt="a > b">')).toEqual([
+    expect(placesIn('<p>One<br/><q class=x>two</q>\n<img alt="a > b">')).toEqual([
       ['p', '<p>O'],
       ['br', '<br/'],
-      ['b', '<b c'],
+      ['q', '<q c'],
       ['img', '<img'],
     ]));
 
@@ -26,6 +26,18 @@ describe('from an element to its place in the code', () => {
   it('R5 lets no attribute of the page pretend to be a place', () => {
     const doc = new DOMParser().parseFromString(markPlaces(`<p ${PLACE}=999>x`).html, 'text/html');
     expect(doc.querySelector('p')?.getAttribute(PLACE)).toBe('0');
+  });
+
+  it('R5 leaves out the formatting tags that the browser opens again, and keeps links', () =>
+    expect(placesIn('<p><B>x<em>y<a href=#>z<span>').map(([name]) => name)).toEqual([
+      'p',
+      'a',
+      'span',
+    ]));
+
+  it('R13 counts the tags that open something, and those that are taken out', () => {
+    const { tags, unwanted } = markPlaces('<!-- <base> --><base><LINK><p>x</p><b>y</b><meta>');
+    expect([tags, unwanted]).toEqual([5, 3]);
   });
 
   it.each([
@@ -55,6 +67,6 @@ describe('from an element to its place in the code', () => {
 
   it('R12 shows hidden characters by their number, and cuts long tags', () => {
     expect(visible('a\u202Eb')).toBe('a[U+202E]b');
-    expect(tagAt(`<p title="${'x'.repeat(100_000)}">`, 0)).toHaveLength(301);
+    expect(tagAt(`<p title="${'x'.repeat(100_000)}">`, 0)).toHaveLength(300);
   });
 });

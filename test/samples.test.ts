@@ -13,7 +13,8 @@ describe('the samples', () => {
 
   it('has three mistakes that no check can see', () => {
     const planted = SAMPLES['looks-fine'].planted;
-    expect(planted).toHaveLength(3);
+    // W3C files swapped labels under 1.3.1: “labels-or-instructions” is only about whether there are any, and clear ones.
+    expect(planted.map((p) => p.criterion)).toEqual(['1.1.1', '2.4.4', '1.3.1']);
     expect(planted.every((p) => p.rule === null)).toBe(true);
   });
 

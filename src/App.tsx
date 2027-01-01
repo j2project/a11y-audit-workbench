@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { answered, begunIn, hasWork } from './answers';
 import { refusal } from './audit/frame';
-import { answered, many } from './domain';
+import { many } from './domain';
 import { SAMPLES } from './samples';
 import { Compare } from './screens/Compare';
+import { MakeRoom } from './screens/MakeRoom';
 import { Results } from './screens/Results';
 import { SampleNext } from './screens/SampleHint';
 import { SaveReport } from './screens/SaveReport';
@@ -18,7 +20,7 @@ import {
   usePageTitle,
   useRoute,
 } from './system';
-import { useAudits } from './useAudits';
+import { nextToGo, useAudits } from './useAudits';
 
 const NAME = 'Accessibility Audit Workbench';
 const OWN = 'This tool’s own screen';
@@ -60,7 +62,7 @@ function Nowhere({ page }: { page: string }) {
 }
 
 function Workbench({
-  audits: { list, start, again, changeAudit, changeAnswers },
+  audits: { list, start, again, change, changeAudit },
 }: {
   audits: ReturnType<typeof useAudits>;
 }) {
@@ -69,6 +71,8 @@ function Workbench({
   // Kept for the next question, so a person types it once.
   const [name, setName] = useState('');
   const [pasted, setPasted] = useState<Pasted>({ source: '', name: '' });
+  // A new audit that has to wait until somebody says what happens to the oldest one.
+  const [waiting, setWaiting] = useState<Pasted | null>(null);
   const held = list.at(-1);
   const running = held?.audit.ended === null;
   // While the checks run, the page has to stay on the screen. A hidden page has no sizes and no colors.
@@ -85,17 +89,26 @@ function Workbench({
     again(id);
     go('results');
   };
-  const begin = (title: string, source: string) => {
+  const startNow = (title: string, source: string) => {
+    setWaiting(null);
     start(title, source);
     go('results');
-    const left = held ? answered(held.answers) : 0;
-    if (held && left > 0)
-      notify({
-        tone: 'person',
-        icon: 'yourTurn',
-        text: `Your ${many(left, 'answer stays', 'answers stay')} with “${held.audit.name}”. Undo goes back to it.`,
-        undo: () => goBack(held.audit.id),
-      });
+    if (!held || !hasWork(held)) return;
+    const left = answered(held.answers);
+    const words = left
+      ? many(left, 'answer stays', 'answers stay')
+      : many(begunIn(held.drafts).length, 'half-written answer stays', 'half-written answers stay');
+    notify({
+      tone: 'person',
+      icon: 'yourTurn',
+      text: `Your ${words} with “${held.audit.name}”. Undo goes back to it.`,
+      undo: () => goBack(held.audit.id),
+    });
+  };
+  const oldest = nextToGo(list);
+  const begin = (title: string, source: string) => {
+    if (oldest && hasWork(oldest)) setWaiting({ name: title, source });
+    else startNow(title, source);
   };
   const auditThis = () => {
     const source = snapshot();
@@ -115,7 +128,7 @@ function Workbench({
             name={name}
             onName={setName}
             changeAudit={changeAudit}
-            changeAnswers={changeAnswers}
+            change={change}
             actions={
               <>
                 <SaveReport held={held} />
@@ -147,6 +160,13 @@ function Workbench({
           />
         </div>
       )}
+      <MakeRoom
+        oldest={waiting && oldest ? oldest : null}
+        onKeep={() => setWaiting(null)}
+        onRemove={() => {
+          if (waiting) startNow(waiting.name, waiting.source);
+        }}
+      />
       {page === '' && <Start pasted={pasted} onPasted={setPasted} onStart={begin} />}
       {page === 'compare' && <Compare list={list} onAgain={goBack} />}
       {!showsResults && page !== '' && page !== 'compare' && <Nowhere page={page} />}

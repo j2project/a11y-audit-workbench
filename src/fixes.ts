@@ -38,9 +38,12 @@ const FIXES = new Map<string, string>([
   ['link-in-text-block', 'Underline links inside a text, so they don’t depend on color.'],
   [
     'color-contrast',
-    'Make the text darker or its background lighter until the contrast is high enough.',
+    'Increase the difference between the text and what is behind it: darker text on a light background, lighter text on a dark one.',
   ],
-  ['target-size', 'Make it at least 24 by 24 pixels, or leave that much room around it.'],
+  [
+    'target-size',
+    'Make it at least 24 by 24 pixels. Or move it away from the others, until a circle of 24 pixels around its middle touches nothing else to press.',
+  ],
   ['html-has-lang', 'Name the language of the page in its first tag, such as <html lang="en">.'],
   ['html-lang-valid', 'Use a language code that exists, such as lang="en" or lang="es".'],
   ['valid-lang', 'Use a language code that exists, such as lang="en" or lang="es".'],
@@ -52,7 +55,7 @@ const FIXES = new Map<string, string>([
   ['meta-viewport-large', 'Let people zoom in up to five times.'],
   [
     'bypass',
-    'Add a “Skip to content” link first on the page, and put the content in a main element.',
+    'Put the content in a main element, or start it with a heading, or add a “Skip to content” link first on the page.',
   ],
   ['region', 'Put this into one of the big parts of the page: header, nav, main or footer.'],
   ['landmark-one-main', 'Put the content of the page into one main element.'],
@@ -61,10 +64,16 @@ const FIXES = new Map<string, string>([
   ['empty-heading', 'Write a text into the heading, or take it out.'],
   ['list', 'Put only li elements straight inside ul and ol.'],
   ['listitem', 'Put this li into a ul or an ol.'],
-  ['definition-list', 'Put only dt and dd elements inside the dl, in that order.'],
+  [
+    'definition-list',
+    'Put only dt and dd elements inside the dl, in that order. A div may hold one group of them.',
+  ],
   ['td-headers-attr', 'Let headers="…" name only header cells of the same table.'],
   ['th-has-data-cells', 'Give each header cell the cells it stands for, or make it a normal cell.'],
-  ['empty-table-header', 'Write into the header cell what the column or row holds.'],
+  [
+    'empty-table-header',
+    'Write into the header cell what the column or row holds. If it stands for nothing, make it a td.',
+  ],
   ['frame-title', 'Add title="…" to the frame, and say what is inside.'],
   ['autocomplete-valid', 'Use one of the words the standard knows, such as autocomplete="email".'],
   ['avoid-inline-spacing', 'Take !important out of the spacing, so people can change it.'],
@@ -73,7 +82,7 @@ const FIXES = new Map<string, string>([
   ['tabindex', 'Use tabindex="0" or none, and put things in the right order in the code.'],
   [
     'aria-hidden-focus',
-    'Nothing inside aria-hidden="true" may be reached with Tab. Take one of the two away.',
+    'Tab leads to something that a screen reader doesn’t name. If people use it, take aria-hidden="true" away. If nobody should use it now, hide it from everybody, for example with the hidden attribute.',
   ],
   ['aria-allowed-attr', 'Take out the aria attribute that doesn’t fit this kind of element.'],
   [

@@ -8,7 +8,8 @@ interface Look {
   readonly title: string;
   readonly tone: Tone;
   readonly icon: IconName;
-  readonly text: (n: number, everyCheckRan: boolean) => string;
+  /** “unknown” says why nobody knows whether there is something. */
+  readonly text: (n: number, unknown: string | null) => string;
   readonly tip: string;
 }
 
@@ -18,11 +19,9 @@ export const PILES: Readonly<Record<Pile, Look>> = {
     title: 'Found',
     tone: 'check',
     icon: 'lookCloser',
-    text: (n, everyCheckRan) => {
+    text: (n, unknown) => {
       if (n > 0) return 'Checks found a problem here.';
-      return everyCheckRan
-        ? 'Nothing. That isn’t the same as fine.'
-        : 'Nothing known. Not every check ran.';
+      return unknown ? `Nothing known. ${unknown}` : 'Nothing. That isn’t the same as fine.';
     },
     tip: 'Lists every problem, with its place on the page',
   },
@@ -52,14 +51,14 @@ export const PILES: Readonly<Record<Pile, Look>> = {
 function PileButton({
   pile,
   count,
-  everyCheckRan,
+  unknown,
   chosen,
   onChoose,
 }: {
   pile: Pile;
   count: number;
   chosen: boolean;
-  everyCheckRan: boolean;
+  unknown: string | null;
   onChoose: (pile: Pile) => void;
 }) {
   const look = PILES[pile];
@@ -82,7 +81,7 @@ function PileButton({
         <Icon name={look.icon} />
         <span className="pile__count num">{count}</span>
         <span className="pile__title">{look.title}</span>
-        <span className="pile__text small">{look.text(count, everyCheckRan)}</span>
+        <span className="pile__text small">{look.text(count, unknown)}</span>
       </button>
       {t.node}
     </>
@@ -92,13 +91,13 @@ function PileButton({
 export function Piles({
   rows,
   answers,
-  everyCheckRan,
+  unknown,
   chosen,
   onChoose,
 }: {
   rows: readonly Row[];
   answers: number;
-  everyCheckRan: boolean;
+  unknown: string | null;
   chosen: Pile;
   onChoose: (pile: Pile) => void;
 }) {
@@ -114,7 +113,7 @@ export function Piles({
             key={pile}
             pile={pile}
             count={count(pile)}
-            everyCheckRan={everyCheckRan}
+            unknown={unknown}
             chosen={chosen === pile}
             onChoose={onChoose}
           />
@@ -124,7 +123,7 @@ export function Piles({
         <PileButton
           pile="checked"
           count={count('checked')}
-          everyCheckRan={everyCheckRan}
+          unknown={unknown}
           chosen={chosen === 'checked'}
           onChoose={onChoose}
         />

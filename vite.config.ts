@@ -97,8 +97,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/*.ts', 'src/audit/*.ts'],
-      // These three need a real browser, so the tests in e2e run them.
-      exclude: ['src/audit/runner.ts', 'src/snapshot.ts', 'src/useAudits.ts'],
+      // These four need a real browser, so the tests in e2e run them.
+      exclude: ['src/audit/runner.ts', 'src/save.ts', 'src/snapshot.ts', 'src/useAudits.ts'],
       reporter: ['text'],
       thresholds: { lines: 95, branches: 88 },
     },

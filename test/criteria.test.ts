@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CRITERIA, READ_ON, criteriaOf, criterion } from '../src/criteria';
+import { fixFor } from '../src/fixes';
 import { QUESTIONS } from '../src/questions';
 
 describe('the 55 criteria', () => {
@@ -36,8 +37,35 @@ describe('the 55 criteria', () => {
     for (const q of Object.values(QUESTIONS)) {
       expect(q.ask).toContain('?');
       expect(q.who).toMatch(/\.$/);
-      expect(q.ask.length).toBeLessThan(220);
+      expect(q.ask.length).toBeLessThan(270);
+      expect(q.except ?? '.').toMatch(/\.$/);
     }
     expect(new Set(Object.values(QUESTIONS).map((q) => q.ask)).size).toBe(55);
+  });
+
+  /** Each of these was too strict or too loose at first. The words come from the criteria and their Understanding pages. */
+  it.each([
+    ['1.3.1', 'which label belongs to which field'],
+    ['1.4.2', 'The volume of the whole computer doesn’t count.'],
+    ['1.4.11', 'The edge of a button that you already know by its words.'],
+    ['1.4.12', '1.5 times'],
+    ['1.4.12', '2 times'],
+    ['1.4.12', '0.12 times'],
+    ['1.4.12', '0.16 times'],
+    ['2.2.2', 'however short it is'],
+    ['2.4.1', 'Headings, or a main area that the code marks, are enough too.'],
+    ['2.5.8', 'circle of 24 pixels'],
+    ['2.5.8', 'Links inside a sentence'],
+  ] as const)('the question for %s says: %s', (id, words) => {
+    const { ask, except = '' } = QUESTIONS[id];
+    expect(`${ask} ${except}`).toContain(words);
+  });
+
+  it('R22 shows the fields beside the question about what belongs together', () =>
+    expect(QUESTIONS['1.3.1'].shows).toEqual(['heading', 'field']));
+
+  it('R4 gives no advice that only helps on a light background', () => {
+    expect(fixFor('color-contrast')).toContain('lighter text on a dark one');
+    expect(fixFor('target-size')).toContain('circle of 24 pixels');
   });
 });

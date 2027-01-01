@@ -39,7 +39,7 @@ export const SAMPLES: Readonly<Record<SampleId, Sample>> = {
       },
       {
         rule: null,
-        criterion: '3.3.2',
+        criterion: '1.3.1',
         what: 'The labels for phone and email are connected to each other’s field. Somebody who listens types the phone number into the email field.',
       },
     ],

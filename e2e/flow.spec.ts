@@ -252,12 +252,28 @@ test('R22 a question about links shows each link with its address', async ({ pag
   await openQuestion(page, '2.4.4');
   const look = page.locator('.question');
   await expect(look).toContainText('“Book a visit”, goes to #cancel');
-  await expect(look).not.toContainText('The list ends after');
+  await expect(look).not.toContainText('the list shows');
   await button(page, 'Audit another page').click();
   await auditCode(page, '<title>T</title>' + '<a href="#a">One</a> '.repeat(51));
   await pile(page, 'ask').click();
   await openQuestion(page, '2.4.4');
-  await expect(look).toContainText('The list ends after 50 of each kind.');
+  await expect(look).toContainText('Link: the list shows the first 50 of 51.');
+});
+
+test('R22 the question about what belongs together shows each field with its label', async ({
+  page,
+}) => {
+  await auditSample(page, 'that looks fine');
+  await button(page, /^1\.3\.1/)
+    .first()
+    .click();
+  const open = page.locator('.item[data-open]');
+  await expect(open).toContainText('Email address');
+  await button(page, /^Field.*“Phone number”/).click();
+  // The label says phone number, and it’s connected to the field for the email address.
+  await expect(page.locator('.code mark')).toContainText('<input id="email"');
+  await page.getByText('Tell me what is wrong here').click();
+  await expect(open).toContainText('connected to each other’s field');
 });
 
 test('an address that leads nowhere has a way back', async ({ page }) => {

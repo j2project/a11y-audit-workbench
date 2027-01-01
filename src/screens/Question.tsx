@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import { criterion } from '../criteria';
 import type { CriterionId } from '../criteria';
-import { sign } from '../domain';
-import type { Answer, Audit, Draft, Finding, Missing } from '../domain';
+import { sign } from '../answers';
+import type { Answer, Draft, Missing } from '../answers';
+import { elementOf, many } from '../domain';
+import type { Audit, Undecided } from '../domain';
 import type { Seen } from '../audit/messages';
-import { MOST, visible } from '../audit/places';
+import { visible } from '../audit/places';
 import { QUESTIONS } from '../questions';
 import { ANSWER_WORDS } from '../report';
 import { Badge, Button, Choices, Icon, More, Note, TextField } from '../system';
@@ -53,6 +55,9 @@ function LookAt({
   const kinds = QUESTIONS[id].shows ?? [];
   const seen = audit.seen.filter((s) => kinds.includes(s.kind));
   if (seen.length === 0) return null;
+  const countOf = (kind: Seen['kind']) => audit.counts.find((c) => c.kind === kind)?.count ?? 0;
+  const listed = (kind: Seen['kind'], end = seen.length) =>
+    seen.slice(0, end).filter((s) => s.kind === kind).length;
   return (
     <div className="stack stack--s">
       <p className="small look__title" id={title}>
@@ -65,9 +70,12 @@ function LookAt({
               variant="quiet"
               tip="Marks it on the page and in the code"
               aria-pressed={mark?.ref === s.ref}
-              onClick={() => onMark({ ref: s.ref, at: s.at, tone: 'person' })}
+              onClick={() => onMark({ ref: s.ref, at: s.at, inside: s.inside, tone: 'person' })}
             >
-              <span className="look__kind small">{KIND[s.kind]}</span>
+              <span className="look__kind small">
+                {KIND[s.kind]}
+                {countOf(s.kind) > 1 && ` ${listed(s.kind, i + 1)}`}
+              </span>
               <span>
                 {s.text ? `“${visible(s.text)}”` : NOTHING[s.kind]}
                 {s.goes && `, goes to ${visible(s.goes)}`}
@@ -76,46 +84,60 @@ function LookAt({
           </li>
         ))}
       </ul>
-      {kinds.some((kind) => seen.filter((s) => s.kind === kind).length === MOST) && (
-        <p className="small muted">
-          The list ends after {MOST} of each kind. The page can have more, so go through it too.
-        </p>
-      )}
+      {kinds
+        .filter((kind) => countOf(kind) > listed(kind))
+        .map((kind) => (
+          <p key={kind} className="small muted">
+            {KIND[kind]}: the list shows the first {listed(kind)} of {countOf(kind)}. Go through the
+            page for the others.
+          </p>
+        ))}
     </div>
   );
 }
 
-function Unsure({
-  findings,
+/** Places that the checks couldn’t decide about, with their full number. */
+export function Unsure({
+  audit,
+  unsure: { places, count },
   mark,
   onMark,
 }: {
-  findings: readonly Finding[];
+  audit: Audit;
+  unsure: Undecided;
   mark: Mark | null;
   onMark: (mark: Mark) => void;
 }) {
   const title = useId();
-  if (findings.length === 0) return null;
+  if (count === 0) return null;
   return (
     <div className="stack stack--s">
       <p className="small look__title" id={title}>
-        The check couldn’t decide here
+        Software couldn’t decide at {many(count, 'place', 'places')}. Press one to see it
       </p>
       <ul className="look" aria-labelledby={title}>
-        {findings.map((f) => (
+        {places.map((f) => (
           <li key={f.id}>
             <Button
               variant="quiet"
               icon="question"
               tip="Marks it on the page and in the code"
               aria-pressed={mark?.ref === f.place.ref}
-              onClick={() => onMark({ ref: f.place.ref, at: f.place.at, tone: 'person' })}
+              onClick={() => onMark({ ...f.place, tone: 'person' })}
             >
-              {f.why[0] ?? f.title}
+              <span>
+                {f.of > 1 && `Place ${f.nth} of ${f.of}: `}
+                {f.why[0] ?? f.title} <code className="small">{elementOf(audit, f, 120)}</code>
+              </span>
             </Button>
           </li>
         ))}
       </ul>
+      {count > places.length && (
+        <p className="small muted">
+          The list shows the first {places.length}. There are {count - places.length} more.
+        </p>
+      )}
     </div>
   );
 }
@@ -123,7 +145,7 @@ function Unsure({
 export interface QuestionProps {
   audit: Audit;
   id: CriterionId;
-  unsure: readonly Finding[];
+  unsure: Undecided;
   answer: Answer | undefined;
   draft: Draft;
   mark: Mark | null;
@@ -150,13 +172,18 @@ export function Question(p: QuestionProps) {
       <p className="small">
         <strong>Who is stopped:</strong> {q.who}
       </p>
+      {q.except && (
+        <p className="small">
+          <strong>Doesn’t count:</strong> {q.except}
+        </p>
+      )}
       {q.how === 'use' && (
         <Note tone="plain" icon="external">
           The page here can’t be used, only seen. Open it in a tab of its own for this one.
         </Note>
       )}
       <LookAt audit={audit} id={id} mark={p.mark} onMark={p.onMark} />
-      <Unsure findings={p.unsure} mark={p.mark} onMark={p.onMark} />
+      <Unsure audit={audit} unsure={p.unsure} mark={p.mark} onMark={p.onMark} />
       {p.mark && <ShowOnPage />}
       {p.tell && (
         <More title="Tell me what is wrong here" icon="info">
@@ -174,7 +201,7 @@ export function Question(p: QuestionProps) {
             <Button
               key="back"
               icon="undo"
-              tip="Removes this answer, so the question is open again"
+              tip="Opens the question again. Your note stays in the form"
               onClick={(e) => {
                 if (e.detail < 2) p.onTakeBack();
               }}

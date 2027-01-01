@@ -91,8 +91,12 @@ test('R18 the tool audits its own screen and finds nothing', async ({ page }) =>
   await button(page, 'Audit this screen itself').click();
   await expect(page.getByText('This tool’s own screen.')).toBeVisible();
   await audited(page);
-  await expect(title(page)).toHaveText('Software found nothing. 55 questions are still open.');
+  // The picture of the page is a frame, and its own audit came before. So the tool says that it isn’t in this one.
+  await expect(title(page)).toHaveText(
+    'Software found nothing in the part it could check. 55 questions are still open.',
+  );
   const file = await save(page, 'As plain text');
+  expect(file.text).toContain('1 frame with another page inside. Nobody checked what is in it.');
   expect(file.text).toContain('0 of 55 answered by a person.');
   expect(file.text).not.toContain('These checks didn’t run');
 });

@@ -1,7 +1,8 @@
 import axe from 'axe-core';
 import type { NodeResult } from 'axe-core';
 import type { Blocked, FromFrame, Place, RanRule, Seen, ToFrame } from './messages';
-import { MOST, PLACE } from './places';
+import { MOST_BLOCKED, TALLEST } from './messages';
+import { MOST, PLACE, UNMARKED, cut as shorten } from './places';
 import { didntRun, ranRule } from './ran';
 
 /**
@@ -26,10 +27,11 @@ const elements: Element[] = [];
 const places: (number | null)[] = [];
 const numbers = new WeakMap<Element, number>();
 const blocked: Blocked[] = [];
+const blockedKeys = new Set<string>();
 let key: string | null = null;
 let stopped = false;
 
-const cut = (text: string, most: number) => text.replace(/\s+/g, ' ').trim().slice(0, most);
+const cut = (text: string, most: number) => shorten(text.replace(/\s+/g, ' ').trim(), most);
 
 type Report = FromFrame extends infer M ? (M extends FromFrame ? Omit<M, 'key'> : never) : never;
 const send = (report: Report) => {
@@ -43,14 +45,25 @@ function collect(root: Document | ShadowRoot) {
     const at = Number.parseInt(Element.prototype.getAttribute.call(el, PLACE) ?? '', 10);
     Element.prototype.removeAttribute.call(el, PLACE);
     numbers.set(el, elements.push(el) - 1);
-    places.push(Number.isNaN(at) ? null : at);
+    // The tool never numbers a formatting tag. A number on one was written by the page.
+    places.push(Number.isNaN(at) || UNMARKED.has(el.localName) ? null : at);
     if (el.shadowRoot instanceof ShadowRoot) collect(el.shadowRoot);
   }
 }
 
+const placeOf = (el: Element) => places[numbers.get(el) ?? -1] ?? null;
+
+/** A formatting tag has no number, so the closest element around it that has one stands for its place. */
 const where = (el: Element | undefined) => {
   const ref = (el && numbers.get(el)) ?? 0;
-  return { ref, at: places[ref] ?? null };
+  if (!el || !UNMARKED.has(el.localName)) return { ref, at: places[ref] ?? null, inside: null };
+  let around: Element | null = el;
+  while (around && placeOf(around) === null) {
+    const root: Node = around.getRootNode();
+    around = around.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  const at = around && placeOf(around);
+  return { ref, at, inside: el.localName };
 };
 
 const toPlace = (node: NodeResult): Place => ({
@@ -59,8 +72,24 @@ const toPlace = (node: NodeResult): Place => ({
   why: [...node.none, ...node.all, ...node.any].slice(0, 8).map((check) => cut(check.message, 400)),
 });
 
+const SHOWS =
+  'img, svg, canvas, video, audio, input, button, select, textarea, progress, meter, hr';
+const FRAMES = 'iframe, frame, object, embed';
+const isShown = (el: Element) => el.getClientRects().length > 0;
+
+/** Something a person would see: a picture, a control, or words of its own. */
+const showsSomething = (el: Element) =>
+  isShown(el) &&
+  (el.matches(SHOWS) || [...el.childNodes].some((n) => n instanceof Text && n.data.trim() !== ''));
+
+/** What a check can’t say by itself: whether there was anything to check, and what it couldn’t get into. */
+const around = () => ({
+  empty: !elements.some(showsSomething),
+  frames: elements.filter((el) => el.matches(FRAMES)).length,
+});
+
 /** Text and place of what a person has to look at. Hidden things are left out. */
-function look(): Seen[] {
+function look(): { seen: Seen[]; counts: { kind: Seen['kind']; count: number }[] } {
   const kinds: [Seen['kind'], string][] = [
     ['title', 'title'],
     ['language', 'html'],
@@ -84,20 +113,24 @@ function look(): Seen[] {
   };
   try {
     axe.setup(document);
-    return kinds.flatMap(([kind, selector]) =>
-      [...Document.prototype.querySelectorAll.call(document, selector)]
-        .filter((el) => kind === 'title' || kind === 'language' || el.getClientRects().length > 0)
-        .slice(0, MOST)
-        .map((el) => ({
-          kind,
-          ...where(el),
-          text: cut(text(kind, el), 200),
-          goes: kind === 'link' ? cut(el.getAttribute('href') ?? '', 200) : '',
-        })),
+    const found = kinds.map(([kind, selector]) => ({
+      kind,
+      list: [...Document.prototype.querySelectorAll.call(document, selector)].filter(
+        (el) => kind === 'title' || kind === 'language' || isShown(el),
+      ),
+    }));
+    const seen = found.flatMap(({ kind, list }) =>
+      list.slice(0, MOST).map((el) => ({
+        kind,
+        ...where(el),
+        text: cut(text(kind, el), 200),
+        goes: kind === 'link' ? cut(el.getAttribute('href') ?? '', 200) : '',
+      })),
     );
+    return { seen, counts: found.map(({ kind, list }) => ({ kind, count: list.length })) };
   } catch {
     // The page got in the way. The questions are asked without this help.
-    return [];
+    return { seen: [], counts: [] };
   } finally {
     axe.teardown();
   }
@@ -145,7 +178,7 @@ async function audit() {
     .filter(
       (r) => r.tags.some((t) => WANTED.includes(t)) && !r.tags.some((t) => UNWANTED.includes(t)),
     )
-    // It only says that a frame inside the page couldn’t be checked. The tool says that itself.
+    // It only says that a frame inside the page couldn’t be checked. The tool says that itself, above the results.
     .filter((r) => r.ruleId !== 'frame-tested');
   send({
     is: 'begun',
@@ -156,15 +189,16 @@ async function audit() {
       link: cut(r.helpUrl, 300),
       tags: r.tags.slice(0, 30),
     })),
-    seen: look(),
+    ...look(),
+    ...around(),
   });
-  send({ is: 'blocked', list: blocked });
+  sendBlocked();
   for (const group of groupsOf(rules.map((r) => r.ruleId))) {
     await breathe();
     if (stopped) break;
     send({ is: 'results', rules: await check(group) });
   }
-  send({ is: 'ended', height: document.documentElement.scrollHeight });
+  send({ is: 'ended', height: Math.min(TALLEST, document.documentElement.scrollHeight) });
 }
 
 function show(ref: number) {
@@ -177,16 +211,19 @@ function show(ref: number) {
 const isOrder = (x: unknown): x is ToFrame =>
   typeof x === 'object' && x !== null && 'is' in x && 'key' in x && typeof x.key === 'string';
 
+const sendBlocked = () => send({ is: 'blocked', list: blocked, count: blockedKeys.size });
+
 function start() {
   document.currentScript?.remove();
   document.addEventListener('securitypolicyviolation', (e) => {
     const what = cut(e.effectiveDirective, 60);
     const address = cut(e.blockedURI, 300);
     // Two policies are in force, the frame’s and the tool’s, and both report the same thing.
-    if (blocked.length >= 100 || blocked.some((b) => b.what === what && b.address === address))
-      return;
-    blocked.push({ what, address });
-    send({ is: 'blocked', list: blocked });
+    const both = `${what} ${e.blockedURI}`;
+    if (blockedKeys.has(both)) return;
+    blockedKeys.add(both);
+    if (blocked.length < MOST_BLOCKED) blocked.push({ what, address });
+    sendBlocked();
   });
   window.addEventListener('message', (e) => {
     if (e.source !== tool || !isOrder(e.data)) return;

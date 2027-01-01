@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { answered, plain, sign, takeBack, withAnswer } from '../src/answers';
+import type { Answers, Work } from '../src/answers';
 import { CRITERIA } from '../src/criteria';
 import {
-  answered,
   didntRun,
   endAudit,
   findingsOf,
@@ -10,17 +11,18 @@ import {
   inOrder,
   inPile,
   looksDifferent,
-  plain,
   problemsBySoftware,
   rowsOf,
   safeLink,
-  sign,
-  withAnswer,
-  withoutAnswer,
+  undecidedPractice,
+  whyIncomplete,
+  whyUnknown,
 } from '../src/domain';
-import type { Answers, Audit } from '../src/domain';
+import type { Audit } from '../src/domain';
 import { audit, fine, place, problem, ran, rule } from './make';
 
+const NONE = { places: [], count: 0 };
+const EMPTY: Work = { answers: {}, drafts: {} };
 const stateOf = (a: Audit, id: string, answers: Answers = {}) =>
   rowsOf(a, answers).find((r) => r.criterion.id === id)?.state;
 
@@ -47,11 +49,30 @@ describe('the state of each criterion', () => {
   });
 
   it('R1 says “not checked” where no software looks', () =>
-    expect(stateOf(audit(), '2.4.7')).toEqual({ is: 'notChecked', why: 'noRule' }));
+    expect(stateOf(audit(), '2.4.7')).toEqual({
+      is: 'notChecked',
+      why: 'noRule',
+      unsure: NONE,
+    }));
 
-  it('R3 keeps what a check couldn’t decide, with its places', () => {
-    const state = stateOf(audit({}, [ran('color-contrast', [], [place({ ref: 7 })])]), '1.4.3');
-    expect(state?.is === 'ask' && state.unsure.map((f) => f.place.ref)).toEqual([7]);
+  it('R3 keeps what a check couldn’t decide in every state, with its places and their number', () => {
+    const unsure = { ...ran('color-contrast', [], [place({ ref: 7 })]), unsureCount: 70 };
+    const beside = { ...unsure, failed: [place()], failedCount: 1 };
+    const broken = { ...audit(), rules: [...audit().rules, rule('broken', ['wcag143'])] };
+    const states = [
+      stateOf(audit({}, [unsure]), '1.4.3'),
+      stateOf(audit({}, [beside]), '1.4.3'),
+      stateOf(audit({}, [unsure]), '1.4.3', { '1.4.3': fine }),
+      stateOf(audit({}, [unsure]), '1.4.3', { '1.4.3': problem }),
+      stateOf({ ...broken, ran: [unsure] }, '1.4.3'),
+    ];
+    expect(states.map((s) => s?.is)).toEqual(['ask', 'found', 'checked', 'found', 'notChecked']);
+    for (const s of states) {
+      expect(s?.unsure.places.map((f) => f.place.ref)).toEqual([7]);
+      expect(s?.unsure.count).toBe(70);
+    }
+    const practice = audit({}, [ran('heading-order', [], [place()])]);
+    expect(undecidedPractice(practice).count).toBe(1);
   });
 
   it('R11 counts a check that crashed or was cut off as not checked', () => {
@@ -60,6 +81,7 @@ describe('the state of each criterion', () => {
       is: 'notChecked',
       why: 'didntRun',
       rules: ['image-alt'],
+      unsure: NONE,
     });
     expect(didntRun(audit({ ran: [] }))).toHaveLength(4);
     expect(inPile(rowsOf(audit({ ran: [] }), {}), 'ask')).toEqual([]);
@@ -72,13 +94,20 @@ describe('the state of each criterion', () => {
     expect(stateOf(found, '1.1.1', { '1.1.1': fine })?.is).toBe('found');
     expect(stateOf(audit(), '1.1.1', { '1.1.1': problem })?.is).toBe('found');
   });
+
+  it('R1 keeps the answer of a person who disagrees with the software, and counts no problem for it', () => {
+    const found = audit({}, [ran('image-alt', [place()])]);
+    const state = stateOf(found, '1.1.1', { '1.1.1': fine });
+    expect(state?.is === 'found' && state.answer).toEqual(fine);
+    expect(headline(found, { '1.1.1': fine })).not.toContain('a person found');
+  });
 });
 
 describe('findings', () => {
   it('R4 names the criterion, the element, the reason and a repair', () => {
     const [f] = findingsOf(audit({}, [ran('link-name', [place({ ref: 3, at: 5, target: 'a' })])]));
     expect(f?.criteria).toEqual(['2.4.4', '4.1.2']);
-    expect(f?.place).toEqual({ ref: 3, at: 5, target: 'a' });
+    expect(f?.place).toEqual({ ref: 3, at: 5, inside: null, target: 'a' });
     expect(f?.why).toEqual(['Element does not have an alt attribute']);
     expect(f?.fix).toContain('Write words inside the link');
   });
@@ -169,14 +198,56 @@ describe('the sentence that stands where others have a score', () => {
   });
 
   it('has an end, when a person answered everything', () => {
-    const all = CRITERIA.reduce<Answers>((x, c) => withAnswer(x, c.id, fine), {});
-    expect(headline(audit(), all)).toBe('Software found nothing. A person has answered the rest.');
-    expect(answered(all)).toBe(55);
-    expect(answered(withoutAnswer(all, '1.1.1'))).toBe(54);
+    const all = CRITERIA.reduce<Work>((x, c) => withAnswer(x, c.id, fine), EMPTY);
+    expect(headline(audit(), all.answers)).toBe(
+      'Software found nothing. A person has answered the rest.',
+    );
+    expect(answered(all.answers)).toBe(55);
+    expect(answered(takeBack(all, '1.1.1').answers)).toBe(54);
+  });
+
+  it('R23 never says only “nothing” about a page that is empty or partly out of reach', () => {
+    const script = { what: 'script-src-elem', address: 'https://a.example/app.js' };
+    const start = (over: Partial<Audit>) =>
+      headline(audit(over), {}).replace(' 55 questions are still open.', '');
+    expect(start({ empty: true, blocked: [script] })).toBe(
+      'The page is empty without its scripts. Software found nothing.',
+    );
+    expect(start({ empty: true })).toBe('The page is empty. Software found nothing.');
+    expect(start({ empty: true, frames: 1 })).toBe(
+      'Nothing that people see here was checked. Software found nothing in the part it could check.',
+    );
+    expect(start({ closed: 1 })).toBe('Software found nothing in the part it could check.');
+    expect(whyUnknown(audit({ empty: true }))).toContain('nothing to look at');
+    expect(whyUnknown(audit())).toBeNull();
+  });
+
+  it('R11 says why an audit isn’t complete, for the screen and for the announcement', () => {
+    const cut = (ended: Audit['ended']) => whyIncomplete(audit({ ran: [ran('image-alt')], ended }));
+    expect(cut('time')).toMatch(/^Stopped after 20 seconds\. 3 checks of 4 didn’t run/);
+    expect(cut('stopped')).toMatch(/^Stopped by you\./);
+    expect(whyIncomplete(endAudit(audit(), 'again'))).toContain('loaded a second time');
+    expect(whyIncomplete(audit({ rules: [], ran: [] }))).toContain('never answered');
+    expect(whyIncomplete(audit())).toBeNull();
   });
 });
 
 describe('an answer', () => {
+  it('R24 that is taken back leaves its words in the form, and can be added again', () => {
+    const added = withAnswer(
+      { answers: {}, drafts: { '1.1.1': { is: null, note: 'x' } } },
+      '1.1.1',
+      fine,
+    );
+    expect(added).toEqual({ answers: { '1.1.1': fine }, drafts: {} });
+    const back = takeBack(added, '1.1.1');
+    expect(back).toEqual({
+      answers: {},
+      drafts: { '1.1.1': { is: 'noProblem', note: fine.note } },
+    });
+    expect(takeBack(back, '1.1.1')).toBe(back);
+  });
+
   const draft = { is: 'noProblem', by: ' Ana ', note: ' Every picture ' } as const;
 
   it('R1 is signed with a name, a date and a note', () =>

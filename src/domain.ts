@@ -1,56 +1,53 @@
+import type { Answer, Answers } from './answers';
 import type { MovesOn, Removed } from './audit/frame';
-import type { Blocked, RanRule, RuleInfo, Seen } from './audit/messages';
+import type { Begun, Blocked, RanRule } from './audit/messages';
+import { tagAt } from './audit/places';
 import type { Ending } from './audit/receive';
 import { CRITERIA, criteriaOf } from './criteria';
 import type { Criterion, CriterionId } from './criteria';
 import { fixFor } from './fixes';
+import { unseenFirst } from './unseen';
 
 /** The rules, with no page and no frame, so they can be read and tested alone. */
 
 /** One audit of one page. Results arrive in pieces, so it is filled while the checks run. */
-export interface Audit {
+export interface Audit extends Readonly<Begun> {
   readonly id: string;
   readonly name: string;
   readonly source: string;
   readonly date: string;
   readonly removed: readonly Removed[];
   readonly movesOn: MovesOn | null;
-  readonly axe: string;
-  readonly rules: readonly RuleInfo[];
+  /** Closed shadow roots. The other parts that no check gets into are counted in the frame. */
+  readonly closed: number;
   readonly ran: readonly RanRule[];
-  readonly seen: readonly Seen[];
   readonly blocked: readonly Blocked[];
+  /** How many connections were blocked. The list holds the first ones. */
+  readonly blockedCount: number;
   /** Null while the checks run. */
   readonly ended: Ending | null;
 }
 
-export type NewAudit = Pick<Audit, 'id' | 'name' | 'source' | 'date' | 'removed' | 'movesOn'>;
+const NOTHING_YET: Begun = { axe: '', rules: [], seen: [], counts: [], empty: false, frames: 0 };
+
+export type NewAudit = Pick<
+  Audit,
+  'id' | 'name' | 'source' | 'date' | 'removed' | 'movesOn' | 'closed'
+>;
 export const newAudit = (a: NewAudit): Audit => ({
   ...a,
-  axe: '',
-  rules: [],
+  ...NOTHING_YET,
   ran: [],
-  seen: [],
   blocked: [],
+  blockedCount: 0,
   ended: null,
 });
 
 /** A frame that loaded twice held another page for a while. So nothing it said can stay. */
 export const endAudit = (a: Audit, how: Ending): Audit =>
   how === 'again'
-    ? { ...a, rules: [], ran: [], seen: [], movesOn: null, ended: how }
+    ? { ...a, ...NOTHING_YET, axe: a.axe, ran: [], movesOn: null, ended: how }
     : { ...a, ended: a.ended ?? how };
-
-/** Every answer of a person has a name, a date and a note. There is no way to build one without them. */
-export interface Signed {
-  readonly by: string;
-  readonly on: string;
-  readonly note: string;
-}
-export type FineAnswer = Signed & { readonly is: 'noProblem' | 'doesntApply' };
-export type ProblemAnswer = Signed & { readonly is: 'problem' };
-export type Answer = FineAnswer | ProblemAnswer;
-export type Answers = Readonly<Partial<Record<CriterionId, Answer>>>;
 
 /** One element that failed a check, or that a check couldn’t decide about. */
 export interface Finding {
@@ -66,22 +63,34 @@ export interface Finding {
   readonly place: {
     readonly ref: number | null;
     readonly at: number | null;
+    /** The name of a formatting tag, when “at” is the place of the tag around it. */
+    readonly inside: string | null;
     readonly target: string;
   };
+  /** Which one of how many, for the same check. */
+  readonly nth: number;
+  readonly of: number;
   /** Colors were measured without the styles and pictures from elsewhere. */
   readonly colorsMayDiffer: boolean;
 }
 
+/** Places that a check couldn’t decide about. The list can be cut off, the count never is. */
+export interface Undecided {
+  readonly places: readonly Finding[];
+  readonly count: number;
+}
+
 /**
  * The state of one criterion. There is no “passed by software”: a check that found nothing leads to “ask a person”.
- * “checked” can’t be built without the answer of a person.
+ * “checked” can’t be built without the answer of a person. Each state carries what is undecided, so it can’t get lost.
  */
-export type State =
-  | { readonly is: 'found'; readonly findings: readonly Finding[]; readonly answer?: ProblemAnswer }
-  | { readonly is: 'ask'; readonly unsure: readonly Finding[] }
-  | { readonly is: 'checked'; readonly answer: FineAnswer; readonly unsure: readonly Finding[] }
+export type State = { readonly unsure: Undecided } & (
+  | { readonly is: 'found'; readonly findings: readonly Finding[]; readonly answer?: Answer }
+  | { readonly is: 'ask' }
+  | { readonly is: 'checked'; readonly answer: Answer }
   | { readonly is: 'notChecked'; readonly why: 'noRule' }
-  | { readonly is: 'notChecked'; readonly why: 'didntRun'; readonly rules: readonly string[] };
+  | { readonly is: 'notChecked'; readonly why: 'didntRun'; readonly rules: readonly string[] }
+);
 
 const COLOR_RULES = new Set(['color-contrast', 'link-in-text-block']);
 const FROM_ELSEWHERE = /^(style|img|font)-src|^default-src/;
@@ -93,6 +102,7 @@ export const looksDifferent = (a: Audit) =>
   a.blocked.some((b) => isAddress(b) && FROM_ELSEWHERE.test(b.what));
 
 export const blockedAddresses = (a: Audit) => a.blocked.filter(isAddress);
+export const moreBlocked = (a: Audit) => a.blockedCount - a.blocked.length;
 export const blockedScripts = (a: Audit) => a.blocked.length - blockedAddresses(a).length;
 
 function toFindings(a: Audit, pick: 'failed' | 'unsure'): Finding[] {
@@ -108,7 +118,9 @@ function toFindings(a: Audit, pick: 'failed' | 'unsure'): Finding[] {
       why: place.why,
       fix: fixFor(rule.id),
       link: rule.link,
-      place: { ref: place.ref, at: place.at, target: place.target },
+      place: { ref: place.ref, at: place.at, inside: place.inside, target: place.target },
+      nth: i + 1,
+      of: pick === 'failed' ? ran.failedCount : ran.unsureCount,
       colorsMayDiffer: differs && COLOR_RULES.has(rule.id),
     }));
   });
@@ -130,7 +142,9 @@ function movesOnFinding(a: Audit): Finding[] {
       ],
       fix: fixFor(MOVES_ON),
       link: 'https://www.w3.org/WAI/WCAG22/Techniques/failures/F41',
-      place: { ref: null, at, target: 'meta[http-equiv="refresh"]' },
+      place: { ref: null, at, inside: null, target: 'meta[http-equiv="refresh"]' },
+      nth: 1,
+      of: 1,
       colorsMayDiffer: false,
     },
   ];
@@ -142,6 +156,13 @@ export function safeLink(link: string): string | null {
   return ['https://dequeuniversity.com', 'https://www.w3.org'].includes(at) ? link : null;
 }
 
+/** The tag as it stands in the code. A formatting tag has no place of its own, so the one around it is named too. */
+export function elementOf(a: Audit, { place }: Finding, most?: number): string {
+  if (place.at === null) return place.target;
+  const tag = tagAt(a.source, place.at, most);
+  return place.inside === null ? tag : `<${place.inside}> inside ${tag}`;
+}
+
 export const findingsOf = (a: Audit) => [...movesOnFinding(a), ...toFindings(a, 'failed')];
 export const goodPractice = (a: Audit) => findingsOf(a).filter((f) => f.criteria.length === 0);
 
@@ -150,6 +171,22 @@ export const moreOf = (a: Audit, rule: string) => {
   const ran = a.ran.find((r) => r.id === rule);
   return ran ? ran.failedCount - ran.failed.length : 0;
 };
+export const undecidedIn = (a: Audit) => toFindings(a, 'unsure');
+export const moreUndecided = (a: Audit, rule: string) => {
+  const ran = a.ran.find((r) => r.id === rule);
+  return ran ? ran.unsureCount - ran.unsure.length : 0;
+};
+const undecidedFor = (a: Audit, belongs: (criteria: readonly CriterionId[]) => boolean) => {
+  const places = undecidedIn(a).filter((f) => belongs(f.criteria));
+  const rules = [...new Set(places.map((f) => f.rule))];
+  return {
+    places,
+    count: rules.reduce((sum, rule) => sum + moreUndecided(a, rule), places.length),
+  };
+};
+export const undecidedPlaces = (a: Audit) => undecidedFor(a, () => true);
+export const undecidedPractice = (a: Audit) => undecidedFor(a, (c) => c.length === 0);
+
 export const cutOff = (a: Audit) => a.ran.filter((r) => moreOf(a, r.id) > 0).map((r) => r.id);
 
 /** Problems that belong to a criterion, also the ones that the list leaves out. */
@@ -181,16 +218,16 @@ function stateOf(
   found: readonly Finding[],
 ): State {
   const findings = found.filter((f) => f.criteria.includes(c.id));
+  const unsure = undecidedFor(a, (criteria) => criteria.includes(c.id));
   // A person can add a problem. Only a repaired page takes away one that software found.
-  if (answer?.is === 'problem') return { is: 'found', findings, answer };
-  if (findings.length > 0) return { is: 'found', findings };
-  const unsure = toFindings(a, 'unsure').filter((f) => f.criteria.includes(c.id));
+  if (findings.length > 0 || answer?.is === 'problem')
+    return { is: 'found', findings, unsure, ...(answer ? { answer } : {}) };
   if (answer) return { is: 'checked', answer, unsure };
   const rules = a.rules.filter((r) => criteriaOf(r.tags).includes(c.id)).map((r) => r.id);
-  if (rules.length === 0) return { is: 'notChecked', why: 'noRule' };
+  if (rules.length === 0) return { is: 'notChecked', why: 'noRule', unsure };
   const missing = didntRun(a).filter((id) => rules.includes(id));
   return missing.length > 0
-    ? { is: 'notChecked', why: 'didntRun', rules: missing }
+    ? { is: 'notChecked', why: 'didntRun', rules: missing, unsure }
     : { is: 'ask', unsure };
 }
 
@@ -207,9 +244,31 @@ export function rowsOf(a: Audit, answers: Answers): readonly Row[] {
 
 export type Pile = State['is'];
 export const inPile = (rows: readonly Row[], pile: Pile) => rows.filter((r) => r.state.is === pile);
-export const answered = (answers: Answers) => CRITERIA.filter((c) => answers[c.id]).length;
 
 export const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+
+/** Why “nothing found” says nothing here. Null when every check ran on something that could be seen. */
+export function whyUnknown(a: Audit): string | null {
+  if (!complete(a)) return 'Not every check ran.';
+  return a.empty ? 'The checks had nothing to look at.' : null;
+}
+
+/** Why an audit isn’t complete. Without this line, a short list of problems would look like good news. */
+export function whyIncomplete(a: Audit): string | null {
+  if (a.ended === 'again')
+    return 'The page loaded a second time, so its results were thrown away. All 55 count as not checked.';
+  if (a.rules.length === 0)
+    return 'The checks never answered, so nothing is known about this page. Load this tool again, then try once more.';
+  const missing = didntRun(a).length;
+  if (missing === 0) return null;
+  const early =
+    a.ended === 'time'
+      ? 'Stopped after 20 seconds. '
+      : a.ended === 'stopped'
+        ? 'Stopped by you. '
+        : '';
+  return `${early}${many(missing, 'check', 'checks')} of ${a.rules.length} didn’t run, and what they would have looked at counts as not checked.`;
+}
 
 /** Answers “how bad is it?” in words, because there is no score. */
 export function headline(a: Audit, answers: Answers): string {
@@ -217,54 +276,22 @@ export function headline(a: Audit, answers: Answers): string {
   if (a.rules.length === 0) return 'The checks didn’t start';
   const rows = rowsOf(a, answers);
   const bySoftware = problemsBySoftware(a);
-  const byPerson = rows.filter((r) => r.state.is === 'found' && r.state.answer).length;
+  const byPerson = rows.filter(
+    (r) => r.state.is === 'found' && r.state.answer?.is === 'problem',
+  ).length;
   const open = inPile(rows, 'ask').length + inPile(rows, 'notChecked').length;
   const inCriteria = rows.filter(
     (r) => r.state.is === 'found' && r.state.findings.length > 0,
   ).length;
+  const partly = a.frames > 0 || a.closed > 0 ? ' in the part it could check' : '';
   const software =
     bySoftware === 0
-      ? `nothing${complete(a) ? '' : ', but not every check ran'}`
+      ? `nothing${complete(a) ? partly : ', but not every check ran'}`
       : `${many(bySoftware, 'problem', 'problems')} in ${many(inCriteria, 'criterion', 'criteria')}`;
   const person = byPerson === 0 ? '' : `, and a person found ${byPerson}`;
   const rest =
     open === 0
       ? 'A person has answered the rest.'
       : `${many(open, 'question is', 'questions are')} still open.`;
-  return `Software found ${software}${person}. ${rest}`;
+  return `${unseenFirst(a)}Software found ${software}${person}. ${rest}`;
 }
-
-/** Control characters and marks that turn the direction of text have no place in a name or a note. */
-const UNSEEN = /[\p{Bidi_Control}\u200B\u2060\uFEFF]|(?!\n)\p{Cc}/gu;
-export const plain = (text: string, most: number) => text.replace(UNSEEN, '').trim().slice(0, most);
-
-export interface Draft {
-  readonly is: Answer['is'] | null;
-  readonly by: string;
-  readonly note: string;
-}
-export type Missing = Readonly<Partial<Record<'is' | 'by' | 'note', string>>>;
-
-/** Turns what a person typed into an answer, or says what is missing. */
-export function sign(
-  draft: Draft,
-  on: string,
-): { readonly answer: Answer } | { readonly missing: Missing } {
-  const by = plain(draft.by, 80);
-  const note = plain(draft.note, 1000);
-  if (draft.is && by && note) return { answer: { is: draft.is, by, on, note } };
-  return {
-    missing: {
-      ...(draft.is ? {} : { is: 'Choose an answer first.' }),
-      ...(note ? {} : { note: 'Say in a few words what you looked at.' }),
-      ...(by ? {} : { by: 'Add your name, so others know who looked.' }),
-    },
-  };
-}
-
-export const withAnswer = (all: Answers, id: CriterionId, answer: Answer): Answers => ({
-  ...all,
-  [id]: answer,
-});
-export const withoutAnswer = (all: Answers, id: CriterionId): Answers =>
-  Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));

@@ -8,11 +8,15 @@ z.config({ jitless: true });
 const text = (most: number) => z.string().max(most);
 const count = z.number().int().nonnegative().max(1_000_000);
 
+/** A formatting tag such as “b” has no place of its own. Then this is its name, and the place is that of the tag around it. */
+const inside = text(20).nullable();
+
 const place = z.object({
   /** Which element, counted by the runner. The tool sends it back to ask where the element is. */
   ref: count,
   /** Where its tag starts in the pasted code. Null for an element that the browser added. */
   at: count.nullable(),
+  inside,
   target: text(300),
   why: z.array(text(400)).max(8),
 });
@@ -26,10 +30,13 @@ const ruleInfo = z.object({
   tags: z.array(text(40)).max(30),
 });
 
+const kind = z.enum(['picture', 'link', 'heading', 'field', 'button', 'title', 'language']);
+
 const seen = z.object({
-  kind: z.enum(['picture', 'link', 'heading', 'field', 'button', 'title', 'language']),
+  kind,
   ref: count,
   at: count.nullable(),
+  inside,
   text: text(200),
   /** For a link: the address in its code. */
   goes: text(200),
@@ -45,6 +52,10 @@ const ranRule = z.object({
   unsureCount: count,
 });
 
+/** The runner keeps to these two. A message over a limit would be thrown away, and an end that never arrives is a false “took too long”. */
+export const TALLEST = 1_000_000;
+export const MOST_BLOCKED = 100;
+
 const key = text(60);
 
 export const fromFrame = z.discriminatedUnion('is', [
@@ -54,10 +65,16 @@ export const fromFrame = z.discriminatedUnion('is', [
     axe: text(20),
     rules: z.array(ruleInfo).min(1).max(200),
     seen: z.array(seen).max(400),
+    /** How many there are of each kind. The list above holds only the first ones. */
+    counts: z.array(z.object({ kind, count })).max(10),
+    /** Nothing in it can be seen. So what the checks say is about an empty page. */
+    empty: z.boolean(),
+    /** Places where another page would stand. Nothing can look into them. */
+    frames: count,
   }),
   z.object({ is: z.literal('results'), key, rules: z.array(ranRule).max(200) }),
-  z.object({ is: z.literal('blocked'), key, list: z.array(blocked).max(100) }),
-  z.object({ is: z.literal('ended'), key, height: z.number().min(0).max(1_000_000) }),
+  z.object({ is: z.literal('blocked'), key, list: z.array(blocked).max(MOST_BLOCKED), count }),
+  z.object({ is: z.literal('ended'), key, height: z.number().min(0).max(TALLEST) }),
   z.object({
     is: z.literal('place'),
     key,
@@ -70,6 +87,7 @@ export const fromFrame = z.discriminatedUnion('is', [
 ]);
 
 export type FromFrame = z.infer<typeof fromFrame>;
+export type Begun = Omit<Extract<FromFrame, { is: 'begun' }>, 'is' | 'key'>;
 export type Place = z.infer<typeof place>;
 export type Blocked = z.infer<typeof blocked>;
 export type RuleInfo = z.infer<typeof ruleInfo>;

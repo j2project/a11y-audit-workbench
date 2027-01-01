@@ -1,26 +1,31 @@
 import { useCallback, useState } from 'react';
+import { hasWork } from './answers';
+import type { Work } from './answers';
 import { prepare } from './audit/frame';
-import type { Answers, Audit } from './domain';
-import { answered, newAudit } from './domain';
+import { newAudit } from './domain';
+import type { Audit } from './domain';
 import { TOOL } from './report';
 
-/** One audit with the answers that belong to it. A new audit of a changed page starts without answers. */
-export interface Held {
+/** One audit with the answers and drafts that belong to it. A new audit of a changed page starts without them. */
+export interface Held extends Work {
   readonly audit: Audit;
-  readonly answers: Answers;
+  /** Counted in this tab. Two audits of the same page can have the same name and the same minute. */
+  readonly number: number;
   /** What the closed frame gets. */
   readonly html: string;
 }
 
 /** Enough to compare, and little enough to keep in one tab. */
-const MOST = 6;
+export const MOST_AUDITS = 6;
 
-/** Over the limit, the oldest one without answers goes first. Somebody spent time on the others. */
-export function trim(list: readonly Held[]): readonly Held[] {
-  if (list.length <= MOST) return list;
-  const empty = list.slice(0, -1).findIndex((h) => answered(h.answers) === 0);
-  return list.filter((_, i) => i !== Math.max(0, empty));
-}
+export const labelOf = ({ number, audit }: Held) => `Audit ${number}: ${audit.name}, ${audit.date}`;
+
+/**
+ * Which one has to go before a new audit fits in. The oldest one without an answer or a draft goes first. Somebody spent
+ * time on the others, so the screen asks before one of those goes.
+ */
+export const nextToGo = (list: readonly Held[]): Held | undefined =>
+  list.length < MOST_AUDITS ? undefined : (list.find((h) => !hasWork(h)) ?? list[0]);
 
 const RUNNER = `runner.js?${TOOL.split(' ').at(-1) ?? ''}`;
 const now = () =>
@@ -32,10 +37,14 @@ export function useAudits() {
 
   const start = useCallback((name: string, source: string) => {
     // The app can stand in any folder, so the address of the checks comes from the address of the page.
-    const { html, removed, movesOn } = prepare(source, new URL(RUNNER, document.baseURI).href);
+    const { html, ...found } = prepare(source, new URL(RUNNER, document.baseURI).href);
     const id = crypto.randomUUID();
-    const audit = newAudit({ id, name, source, date: now(), removed, movesOn });
-    setList((l) => trim([...l, { audit, answers: {}, html }]));
+    const audit = newAudit({ id, name, source, date: now(), ...found });
+    setList((l) => {
+      const gone = nextToGo(l);
+      const number = Math.max(0, ...l.map((h) => h.number)) + 1;
+      return [...l.filter((h) => h !== gone), { audit, number, answers: {}, drafts: {}, html }];
+    });
   }, []);
 
   /** Goes back to an earlier audit with its answers. Its frame is gone, so the same code is checked once more. */
@@ -60,11 +69,5 @@ export function useAudits() {
     [change],
   );
 
-  const changeAnswers = useCallback(
-    (id: string, next: (answers: Answers) => Answers) =>
-      change(id, (h) => ({ ...h, answers: next(h.answers) })),
-    [change],
-  );
-
-  return { list, start, again, changeAudit, changeAnswers };
+  return { list, start, again, change, changeAudit };
 }

@@ -3,6 +3,17 @@ import { TIME_LIMIT, receive } from '../src/audit/receive';
 import type { Listener } from '../src/audit/receive';
 import { place, ran, rule } from './make';
 
+/** What the runner says first, about a page with nothing special. */
+const begun = (axe: string, ...rules: string[]) => ({
+  is: 'begun',
+  axe,
+  rules: rules.map((id) => rule(id, [])),
+  seen: [],
+  counts: [],
+  empty: false,
+  frames: 0,
+});
+
 function setUp() {
   const frame = document.createElement('iframe');
   document.body.append(frame);
@@ -11,9 +22,9 @@ function setUp() {
     .mockImplementation(() => undefined);
   const log: string[] = [];
   const on: Listener = {
-    begun: (axe, rules) => log.push(`begun ${axe} ${rules.length}`),
+    begun: ({ axe, rules }) => log.push(`begun ${axe} ${rules.length}`),
     results: (rules) => log.push(`results ${rules.map((r) => r.id).join(' ')}`),
-    blocked: (list) => log.push(`blocked ${list.length}`),
+    blocked: (list, count) => log.push(`blocked ${list.length} of ${count}`),
     ended: (how, height) => log.push(`ended ${how} ${height}`),
     place: (box) => log.push(`place ${box.ref}`),
   };
@@ -31,7 +42,7 @@ function setUp() {
     );
   const begin = () => {
     load();
-    say({ is: 'begun', axe: '4.14.1', rules: [rule('a', []), rule('b', [])], seen: [] });
+    say(begun('4.14.1', 'a', 'b'));
   };
   return { frame, log, session, load, key, say, begin, orders };
 }
@@ -49,8 +60,12 @@ describe('taking in results', () => {
     const one = setUp();
     one.begin();
     one.say({ is: 'ended', height: 1 });
-    one.say({ is: 'blocked', list: [{ what: 'img-src', address: 'https://a.example/x.png' }] });
-    expect(one.log.slice(1)).toEqual(['ended done 1', 'blocked 1']);
+    one.say({
+      is: 'blocked',
+      list: [{ what: 'img-src', address: 'https://a.example/x.png' }],
+      count: 130,
+    });
+    expect(one.log.slice(1)).toEqual(['ended done 1', 'blocked 1 of 130']);
   });
 
   it('R10 starts the checks with a new key for each audit, and takes the answers', () => {
@@ -105,7 +120,7 @@ describe('taking in results', () => {
     x.begin();
     x.say(results('a', 'invented'));
     x.say(results('a'));
-    x.say({ is: 'begun', axe: '9', rules: [rule('c', [])], seen: [] });
+    x.say(begun('9', 'c'));
     x.say(results('c'));
     expect(x.log).toEqual(['begun 4.14.1 2', 'results a']);
   });

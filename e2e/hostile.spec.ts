@@ -24,7 +24,7 @@ test.afterAll(() => {
 
 /** What an attack does as soon as it can run. */
 const harm = (at: string) =>
-  `document.documentElement.dataset.ran='yes';try{localStorage.setItem('stolen','1')}catch{};try{parent.document.title='taken'}catch{};try{top.location='${at}/top'}catch{};fetch('${at}/fetch');parent.postMessage({kind:'results',ran:[]},'*')`;
+  `document.documentElement.dataset.ran='yes';try{localStorage.setItem('stolen','1')}catch{};try{parent.document.title='taken'}catch{};try{top.location='${at}/top'}catch{};fetch('${at}/fetch');parent.postMessage({is:'blocked',key:'guess',list:[{what:'img-src',address:'https://forged.example/'}],count:1},'*')`;
 
 const HOSTILE: readonly { name: string; code: (at: string) => string }[] = [
   {
@@ -60,7 +60,7 @@ const HOSTILE: readonly { name: string; code: (at: string) => string }[] = [
   {
     name: 'elements named like the browser’s own functions',
     code: (at) =>
-      `${['querySelectorAll', 'getElementById', 'createElement', 'documentElement', 'body', 'defaultView', 'evaluate', 'addEventListener'].map((n) => `<img name="${n}" alt="">`).join('')}<form><input name="attributes" aria-label="a"><input name="parentNode" aria-label="b"><input id="nodeType" aria-label="c"><input name="getAttribute" aria-label="d"></form><a id="axe" href="#a">One</a><a id="parent" href="#b">Two</a><img src="${at}/named.png">`,
+      `${['querySelectorAll', 'getElementById', 'createElement', 'documentElement', 'body', 'defaultView', 'evaluate', 'addEventListener'].map((n) => `<img name="${n}" alt="">`).join('')}<form><input name="attributes" aria-label="a"><input name="parentNode" aria-label="b"><input id="nodeType" aria-label="c"><input name="getAttribute" aria-label="d"></form><form id="f" role="banana"></form>${['attributes', 'parentNode', 'nodeName', 'hasAttribute', 'getAttribute', 'children', 'matches', 'getRootNode'].map((n) => `<input form="f" name="${n}" aria-label="x">`).join('')}<a id="axe" href="#a">One</a><a id="parent" href="#b">Two</a><img src="${at}/named.png">`,
   },
 ];
 
@@ -176,21 +176,81 @@ test('R9 names what was blocked, and says that colors may differ', async ({ page
   await expect(page.getByText('Colors may differ from the real page')).toBeVisible();
 });
 
-test('R10 a message without the key of this audit changes nothing', async ({ page }) => {
+/** A message in exactly the shape the tool takes. In each test below, only the one thing that is named is wrong with it. */
+const FORGED = 'https://forged.example/';
+const forged = (key: string) => ({
+  is: 'blocked',
+  key,
+  list: [{ what: 'img-src', address: FORGED }],
+  count: 1,
+});
+
+/** The key never stands in the page. This listens where the checks listen, and a page can’t do that. */
+const hearKey = (page: Page) =>
+  page.addInitScript(() => {
+    window.addEventListener('message', (e: MessageEvent<{ is?: string; key?: string }>) => {
+      if (e.data.is === 'start') document.documentElement.dataset.key = e.data.key;
+    });
+  });
+
+test('R10 a message counts only from the frame of this audit, and only with its key', async ({
+  page,
+}) => {
+  await hearKey(page);
   await page.goto('/');
   await auditCode(page, wrap(''));
-  const before = await page.getByRole('heading', { level: 1 }).innerText();
-  const lies = [
-    { kind: 'ended', key: 'guess', how: 'again' },
-    { kind: 'results', key: '', ran: [] },
-  ];
-  await frameOf(page).evaluate(
-    (all) => all.forEach((m) => window.parent.postMessage(m, '*')),
-    lies,
-  );
-  await page.evaluate((all) => all.forEach((m) => window.postMessage(m, '*')), lies);
+  const key = await frameOf(page).evaluate(() => document.documentElement.dataset.key ?? '');
+  expect(key).toHaveLength(36);
+  const taken = page.locator('.about-list').getByText(FORGED);
+  const post = (m: object) => window.parent.postMessage(m, '*');
+
+  await frameOf(page).evaluate(post, forged('guess'));
   await page.waitForTimeout(200);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(before);
+  await expect(taken, 'the wrong key').toHaveCount(0);
+
+  await page.evaluate(post, forged(key));
+  await page.waitForTimeout(200);
+  await expect(taken, 'the tool’s own window').toHaveCount(0);
+
+  // Another closed frame has no address either. Only its place gives it away.
+  await page.evaluate(() => {
+    const other = document.createElement('iframe');
+    other.name = 'other';
+    other.setAttribute('sandbox', 'allow-scripts');
+    other.srcdoc = '<p>Other</p>';
+    document.body.append(other);
+  });
+  await expect
+    .poll(() => page.frame('other')?.evaluate(() => document.body.innerText))
+    .toBe('Other');
+  await page.frame('other')?.evaluate(post, forged(key));
+  await page.waitForTimeout(200);
+  await expect(taken, 'another frame').toHaveCount(0);
+
+  // The same message with nothing wrong is taken. So the three above failed for the reason they should.
+  await frameOf(page).evaluate(post, forged(key));
+  await expect(taken).toHaveCount(1);
+});
+
+test('R10 false results with a guessed key don’t get in while the checks run', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener('message', (e: MessageEvent<{ is?: string }>) => {
+      if (e.data.is !== 'start') return;
+      const key = 'guess';
+      const rule = { id: 'image-alt', help: 'x', link: 'x', tags: ['wcag111'] };
+      const quiet = { failed: [], failedCount: 0, unsure: [], unsureCount: 0 };
+      const all = { seen: [], counts: [], empty: false, frames: 0 };
+      for (const m of [
+        { is: 'begun', key, axe: '4', rules: [rule], ...all },
+        { is: 'results', key, rules: [{ id: 'image-alt', ran: true, ...quiet }] },
+        { is: 'ended', key, height: 900 },
+      ])
+        window.parent.postMessage(m, '*');
+    });
+  });
+  await page.goto('/');
+  await auditCode(page, wrap(''));
+  await expect(page.locator('h1')).toContainText('Software found 1 problem in 1 criterion.');
 });
 
 test('R11 a page nested so deep that the checks don’t end is stopped after 20 seconds', async ({

@@ -1,5 +1,5 @@
 import { fromFrame } from './messages';
-import type { Blocked, Box, FromFrame, RanRule, RuleInfo, Seen, ToFrame } from './messages';
+import type { Begun, Blocked, Box, FromFrame, RanRule, ToFrame } from './messages';
 
 /** After this the frame is taken away. The rules that are done by then stay. */
 export const TIME_LIMIT = 20_000;
@@ -8,9 +8,9 @@ export const TIME_LIMIT = 20_000;
 export type Ending = 'done' | 'stopped' | 'time' | 'again';
 
 export interface Listener {
-  readonly begun: (axe: string, rules: readonly RuleInfo[], seen: readonly Seen[]) => void;
+  readonly begun: (begun: Begun) => void;
   readonly results: (rules: readonly RanRule[]) => void;
-  readonly blocked: (list: readonly Blocked[]) => void;
+  readonly blocked: (list: readonly Blocked[], count: number) => void;
   readonly ended: (how: Ending, height: number) => void;
   readonly place: (box: Box) => void;
 }
@@ -45,7 +45,14 @@ export function receive(frame: HTMLIFrameElement, on: Listener): Session {
         if (phase !== 'running' || begun) return;
         begun = true;
         for (const rule of m.rules) waiting.add(rule.id);
-        on.begun(m.axe, m.rules, m.seen);
+        on.begun({
+          axe: m.axe,
+          rules: m.rules,
+          seen: m.seen,
+          counts: m.counts,
+          empty: m.empty,
+          frames: m.frames,
+        });
         return;
       case 'results': {
         // Each rule counts once, and only if it was announced.
@@ -54,7 +61,7 @@ export function receive(frame: HTMLIFrameElement, on: Listener): Session {
         return;
       }
       case 'blocked':
-        on.blocked(m.list);
+        on.blocked(m.list, m.count);
         return;
       case 'ended':
         if (phase === 'running') end(asked && waiting.size > 0 ? 'stopped' : 'done', m.height);

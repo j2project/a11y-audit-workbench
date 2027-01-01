@@ -1,37 +1,21 @@
 import { useState } from 'react';
+import { answered } from '../answers';
 import { CRITERIA } from '../criteria';
-import { answered, inPile, rowsOf } from '../domain';
-import { NOT_A_CERTIFICATE, answersFile, reportHtml, reportText } from '../report';
+import { inPile, rowsOf } from '../domain';
+import { NOT_A_CERTIFICATE } from '../report';
+import { saveFile } from '../save';
 import { Button, Dialog, useNotify } from '../system';
 import type { Held } from '../useAudits';
 
-/** Hands a file to the browser. Whether the person keeps it is up to them, so nobody is told “saved”. */
-function offer(name: string, type: string, text: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
-  link.download = name;
-  link.click();
-  // The browser needs the address a moment longer than this click.
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-}
-
-const fileName = (name: string) =>
-  `audit-${
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 40) || 'page'
-  }`;
-
-export function SaveReport({ held: { audit, answers } }: { held: Held }) {
+export function SaveReport({ held }: { held: Held }) {
+  const { audit, answers } = held;
   const [open, setOpen] = useState(false);
   const notify = useNotify();
   const rows = rowsOf(audit, answers);
-  const save = (ending: string, type: string, text: string) => {
-    const name = `${fileName(audit.name)}.${ending}`;
-    offer(name, type, text);
+  const save = (ending: Parameters<typeof saveFile>[1]) => {
+    const text = saveFile(held, ending);
     setOpen(false);
-    notify({ text: `Your browser got the file ${name}.`, icon: 'note' });
+    notify({ text, icon: 'note' });
   };
   return (
     <>
@@ -53,22 +37,18 @@ export function SaveReport({ held: { audit, answers } }: { held: Held }) {
             <Button
               icon="edit"
               tip="A file with the 55 questions and the answers so far, for software to read"
-              onClick={() => save('answers.json', 'application/json', answersFile(audit, answers))}
+              onClick={() => save('answers.json')}
             >
               Only the answers
             </Button>
-            <Button
-              icon="note"
-              tip="A file for any text program"
-              onClick={() => save('txt', 'text/plain', reportText(audit, answers))}
-            >
+            <Button icon="note" tip="A file for any text program" onClick={() => save('txt')}>
               As plain text
             </Button>
             <Button
               variant="primary"
               icon="record"
               tip="A file that opens in any browser"
-              onClick={() => save('html', 'text/html', reportHtml(audit, answers))}
+              onClick={() => save('html')}
             >
               As a web page
             </Button>

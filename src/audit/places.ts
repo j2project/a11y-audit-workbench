@@ -18,6 +18,12 @@ const RAW = new Set([
   'noembed',
   'noframes',
 ]);
+/**
+ * Formatting tags that are never closed. At the next paragraph the browser opens them again, at most three with the same
+ * attributes. A number in each tag would make them all different, and the page would get far more elements than it has.
+ * “a” belongs to this group in the HTML standard too, but the browser never keeps two of them open, so it can be numbered.
+ */
+export const UNMARKED = new Set('b big code em font i nobr s small strike strong tt u'.split(' '));
 const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
 
 /** The position after the “>” of a tag. A “>” inside quotes doesn’t end it. */
@@ -51,10 +57,17 @@ export interface Marked {
   readonly html: string;
   /** How many pieces of text for browsers without scripts were left out. */
   readonly noscripts: number;
+  /** How many tags open something, and how many of them are of a kind that is taken out. */
+  readonly tags: number;
+  readonly unwanted: number;
 }
+
+const UNWANTED = new Set(['link', 'base', 'meta', 'noscript']);
 
 export function markPlaces(source: string): Marked {
   let noscripts = 0;
+  let tags = 0;
+  let unwanted = 0;
   const parts: string[] = [];
   let from = 0;
   let i = source.indexOf('<');
@@ -65,7 +78,10 @@ export function markPlaces(source: string): Marked {
       next = close === -1 ? source.length : close + 3;
     } else {
       const name = /^[a-z][^\s/>]*/i.exec(source.slice(next, next + 200))?.[0];
-      if (name?.toLowerCase() === 'noscript') {
+      const lower = name?.toLowerCase() ?? '';
+      if (name) tags++;
+      if (UNWANTED.has(lower)) unwanted++;
+      if (lower === 'noscript') {
         // A browser with scripts skips to the first end tag. A parser without them doesn’t, and one open <p> in there
         // would take the rest of the page along.
         parts.push(source.slice(from, i));
@@ -75,18 +91,19 @@ export function markPlaces(source: string): Marked {
         noscripts++;
       } else if (name) {
         const after = next + name.length;
-        // No quotes around the number, so it can’t end a quote that the page left open.
-        parts.push(source.slice(from, after), ` ${PLACE}=${i} `);
-        from = after;
+        if (!UNMARKED.has(lower)) {
+          // No quotes around the number, so it can’t end a quote that the page left open.
+          parts.push(source.slice(from, after), ` ${PLACE}=${i} `);
+          from = after;
+        }
         next = tagEnd(source, after);
-        const lower = name.toLowerCase();
         if (RAW.has(lower)) next = rawEnd(source, lower, next);
       }
     }
     i = source.indexOf('<', next);
   }
   parts.push(source.slice(from));
-  return { html: parts.join(''), noscripts };
+  return { html: parts.join(''), noscripts, tags, unwanted };
 }
 
 export interface Excerpt {
@@ -104,7 +121,9 @@ export const visible = (text: string) =>
     (c) => `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`,
   );
 
-const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most)}…` : text);
+/** Somebody has to see that a text goes on. */
+export const cut = (text: string, most: number) =>
+  text.length > most ? `${text.slice(0, most - 1)}…` : text;
 
 /** The tag at this place, for a list or a report. */
 export const tagAt = (source: string, at: number, most = 300) =>

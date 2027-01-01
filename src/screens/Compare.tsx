@@ -1,12 +1,20 @@
 import { useId, useState } from 'react';
 import { MOST } from '../audit/places';
 import { compare } from '../compare';
+import type { WhyNot } from '../compare';
+import { elementOf, inOrder, many } from '../domain';
 import type { Audit, Finding } from '../domain';
-import { inOrder, many } from '../domain';
 import { Button, Heading, Note, StateMessage } from '../system';
 import type { IconName, Tone } from '../system';
+import { labelOf } from '../useAudits';
 import type { Held } from '../useAudits';
-import { elementOf } from './List';
+
+const WHY: Readonly<Record<WhyNot, string>> = {
+  didntRun: 'The check didn’t run this time.',
+  undecided: 'The check couldn’t decide this time, here or at a place that could be this element.',
+  outOfReach: 'More of the page is out of reach for the checks than before, so it can be there.',
+  cutOff: 'The check found too many places this time to list them all.',
+};
 
 function Column({
   title,
@@ -15,6 +23,7 @@ function Column({
   tone,
   audit,
   findings,
+  why,
 }: {
   title: string;
   text: string;
@@ -22,6 +31,8 @@ function Column({
   tone: Tone;
   audit: Audit;
   findings: readonly Finding[];
+  /** One more line for some of them. */
+  why?: (f: Finding) => string | undefined;
 }) {
   return (
     <section className="j-card stack compare__col" data-tone={tone}>
@@ -35,15 +46,14 @@ function Column({
               <span className="num">{f.criteria.join(', ') || 'Good practice:'} </span>
               {f.title}
             </span>
-            <code className="small">{elementOf(audit, f)}</code>
+            <code className="small">{elementOf(audit, f, 120)}</code>
+            {why?.(f) && <span className="small muted">{why(f)}</span>}
           </li>
         ))}
       </ul>
     </section>
   );
 }
-
-const label = (h: Held) => `${h.audit.name}, ${h.audit.date}`;
 
 /** Compares what software found in two audits. Answers of people belong to one page and aren’t compared. */
 export function Compare({
@@ -78,9 +88,10 @@ export function Compare({
       <header className="stack stack--s">
         <h1>
           {c.repaired.length} repaired, {c.fresh.length} new, {c.still.length} still there
+          {c.unknown.length > 0 && `, ${c.unknown.length} can’t be compared`}
         </h1>
         <p>
-          Now: <strong>{label(now)}</strong>
+          Now: <strong>{labelOf(now)}</strong>
         </p>
         <div className="j-field compare__with">
           <label htmlFor={id}>Compared with</label>
@@ -92,7 +103,7 @@ export function Compare({
           >
             {earlier.map((h) => (
               <option key={h.audit.id} value={h.audit.id}>
-                {label(h)}
+                {labelOf(h)}
               </option>
             ))}
           </select>
@@ -107,14 +118,20 @@ export function Compare({
       </header>
       {c.unknown.length > 0 && (
         <Note tone="stopped">
-          {many(c.unknown.length, 'problem', 'problems')} from before can’t be compared, because the
-          check didn’t run this time or found too many places to list. That doesn’t mean repaired.
+          {many(c.unknown.length, 'problem', 'problems')} from before can’t be compared, because
+          this time nobody knows. That doesn’t mean repaired.
         </Note>
       )}
       {c.partly.length > 0 && (
         <Note tone="check">
           These checks failed in more than {MOST} places, and only the first {MOST} are compared:{' '}
           {c.partly.join(', ')}.
+        </Note>
+      )}
+      {c.maybeOld.length > 0 && (
+        <Note tone="check">
+          {c.maybeOld.length} of the new ones may have been there before. That time the check didn’t
+          run, couldn’t decide, or couldn’t reach all of the page.
         </Note>
       )}
       <div className="compare">
@@ -142,11 +159,23 @@ export function Compare({
           audit={now.audit}
           findings={c.still}
         />
+        {c.unknown.length > 0 && (
+          <Column
+            title="can’t be compared"
+            text="Found before, and this time nobody knows"
+            icon="missing"
+            tone="stopped"
+            audit={before.audit}
+            findings={c.unknown.map((u) => u.finding)}
+            why={(f) => c.unknown.filter((u) => u.finding === f).map((u) => WHY[u.why])[0]}
+          />
+        )}
       </div>
       <Note tone="plain">
         This compares only what software found, by check and by place. An element that moved counts
         as new. Both have to be the same page, before and after. The tool can’t know that.
-        “Repaired” means that the check is quiet now. A person still has to look.
+        “Repaired” means that the check ran and is quiet now: the element is different, hidden or
+        gone. A person still has to look.
       </Note>
     </div>
   );

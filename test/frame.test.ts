@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMIT, policy, prepare, refusal } from '../src/audit/frame';
+import { LIMIT, MOST_TAGS, MOST_UNWANTED, policy, prepare, refusal } from '../src/audit/frame';
 
 const RUNNER = 'https://example.test/app/runner.js?0.1.0';
 const page = (inside: string, head = '') =>
@@ -19,6 +19,27 @@ describe('what is refused', () => {
     expect(refusal(' \n ')).toEqual({ why: 'empty' });
     expect(refusal('5 < 6, says the page')).toEqual({ why: 'noCode' });
   });
+});
+
+describe('what would make the tab stand still', () => {
+  it('R13 refuses too many tags, and too many of those that are taken out, with their number', () => {
+    expect(refusal('<i>x</i>'.repeat(MOST_TAGS + 1))).toEqual({
+      why: 'tooManyTags',
+      tags: MOST_TAGS + 1,
+    });
+    expect(refusal('<base>'.repeat(MOST_UNWANTED + 1))).toEqual({
+      why: 'tooManyUnwanted',
+      tags: MOST_UNWANTED + 1,
+    });
+  });
+
+  it('R13 refuses a small page that would grow into far too many elements', () =>
+    expect(refusal(Array.from({ length: 300 }, (_, i) => `<p><b id=${i}>x`).join(''))).toEqual({
+      why: 'tangled',
+    }));
+
+  it('R13 takes an old page with a formatting tag around everything', () =>
+    expect(refusal(`<font face=Arial>${'<p>One <b>two</b></p>'.repeat(4_000)}</font>`)).toBeNull());
 });
 
 describe('the content policy', () => {
@@ -85,6 +106,49 @@ describe('cleaning', () => {
     expect(movesOn?.seconds ?? null).toBe(seconds);
   });
 
+  it('R21 reports no moving on for a tag that waits in a template, because there it does nothing', () => {
+    const { movesOn, removed } = prepare(
+      page('<template><meta http-equiv="refresh" content="9"></template>'),
+      RUNNER,
+    );
+    expect(movesOn).toBeNull();
+    expect(removed.map((r) => r.what)).toEqual(['http-equiv']);
+  });
+
+  it('R23 counts the closed parts that are really on the page', () => {
+    const closed = (code: string) => prepare(page(code), RUNNER).closed;
+    expect(closed('<div><template shadowrootmode="CLOSED"><p>x</template></div>')).toBe(1);
+    expect(
+      closed(
+        '<div><template shadowrootmode="open"><div><template shadowrootmode="closed"></template></div></template></div>',
+      ),
+    ).toBe(1);
+    expect(
+      closed(
+        '<template><div><template shadowrootmode="closed"></template></div></template><p><template></template>',
+      ),
+    ).toBe(0);
+  });
+
+  it('R7 takes away names that hide a form from outside of it', () => {
+    const { html, removed } = prepare(
+      page('<form id="f"></form><input form="f" name="attributes"><input name="attributes">'),
+      RUNNER,
+    );
+    expect(removed).toEqual([{ what: 'name', detail: 'name="attributes"' }]);
+    // The second one belongs to no form, so it hides nothing.
+    expect(html.match(/name="attributes"/g)).toHaveLength(1);
+  });
+
+  it('R7 keeps the elements of a page whose formatting tags are never closed', () => {
+    for (const name of ['a', 'b', 'font', 'nobr', 'u']) {
+      const code = page(`<p><${name}>Some old page text`.repeat(20));
+      const names = (html: string) =>
+        [...read(html).body.querySelectorAll('*')].map((el) => el.localName);
+      expect(names(prepare(code, RUNNER).html), name).toEqual(names(code));
+    }
+  });
+
   it('R21 finds what hides in a template', () =>
     expect(
       taken(
@@ -129,9 +193,9 @@ describe('cleaning', () => {
   });
 
   it('R9 lists long addresses only in part', () =>
-    expect(
-      prepare(page(`<base href="${'a'.repeat(5000)}">`), RUNNER).removed[0]?.detail,
-    ).toHaveLength(200));
+    expect(prepare(page(`<base href="${'a'.repeat(5000)}">`), RUNNER).removed[0]?.detail).toMatch(
+      /^a{199}…$/,
+    ));
 
   it('R7 isn’t confused by elements that are named like functions of the browser', () => {
     const names = [

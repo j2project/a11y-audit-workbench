@@ -171,16 +171,15 @@ main .j-btn {
 
 /* The list */
 .items,
-.groups {
+.groups,
+.group {
   display: grid;
+  /* As with the piles: without the zero, a long word would push the list over the edge of a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 .groups {
   gap: var(--space-5);
-}
-.group {
-  display: grid;
-  gap: var(--space-2);
 }
 .item {
   border: 1px solid var(--border-decorative);
@@ -214,12 +213,23 @@ main .j-btn {
 }
 .item__title {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   min-inline-size: 0;
   font-weight: 600;
 }
 .item__sub {
   font-weight: 400;
+}
+.item__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+/* Around them, long code may break anywhere. A badge is made of words. */
+.item .j-badge {
+  overflow-wrap: break-word;
+  max-inline-size: 100%;
 }
 .item__sub code {
   display: -webkit-box;

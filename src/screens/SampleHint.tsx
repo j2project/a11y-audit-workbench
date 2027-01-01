@@ -64,6 +64,7 @@ export function SampleHint({
             onClick={() => onAsk(id)}
           >
             {id} {criterion(id)?.name}
+            <span className="vh"> (opens the question)</span>
           </Button>
         ))}
       </div>

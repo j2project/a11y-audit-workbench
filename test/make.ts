@@ -1,10 +1,12 @@
 import type { Place, RanRule, RuleInfo } from '../src/audit/messages';
+import type { Answer } from '../src/answers';
 import { endAudit, newAudit } from '../src/domain';
-import type { Answer, Audit } from '../src/domain';
+import type { Audit } from '../src/domain';
 
 export const place = (over: Partial<Place> = {}): Place => ({
   ref: 1,
   at: 0,
+  inside: null,
   target: 'img',
   why: ['Element does not have an alt attribute'],
   ...over,
@@ -43,6 +45,7 @@ export const audit = (over: Partial<Audit> = {}, results: RanRule[] = []): Audit
       date: 'December 31, 2026 at 10:00',
       removed: [],
       movesOn: null,
+      closed: 0,
     }),
     'done',
   ),

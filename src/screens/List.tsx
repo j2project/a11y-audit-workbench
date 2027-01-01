@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
-import { tagAt } from '../audit/places';
 import type { CriterionId } from '../criteria';
-import { moreOf, safeLink } from '../domain';
+import { many, moreOf, safeLink } from '../domain';
 import type { Audit, Finding, Row } from '../domain';
 import { QUESTIONS } from '../questions';
 import { Badge, Button, Icon, Note, useTip } from '../system';
@@ -99,9 +98,6 @@ export function FindingBody({ audit, finding }: { audit: Audit; finding: Finding
   );
 }
 
-export const elementOf = (audit: Audit, f: Finding) =>
-  f.place.at === null ? f.place.target : tagAt(audit.source, f.place.at, 120);
-
 /** On a narrow screen the page stands below the list. On a wide one it is beside it, and this isn’t shown. */
 export const ShowOnPage = () => (
   <Button
@@ -114,16 +110,19 @@ export const ShowOnPage = () => (
   </Button>
 );
 
-/** What a row says before it is opened. */
-export function RowBadge({ row, lookHere }: { row: Row; lookHere: boolean }) {
-  const { state } = row;
-  if (lookHere && (state.is === 'ask' || state.is === 'notChecked'))
-    return <Badge tone="person">Look here</Badge>;
-  if (state.is === 'ask' && state.unsure.length > 0)
-    return <Badge tone="person">The check can’t decide</Badge>;
-  if (state.is === 'notChecked' && state.why === 'didntRun')
-    return <Badge tone="stopped">The check didn’t run</Badge>;
-  return null;
+/** What a row says before it is opened. What is undecided shows in every pile, also after an answer. */
+export function RowBadge({ row: { state }, lookHere }: { row: Row; lookHere: boolean }) {
+  const look = lookHere && (state.is === 'ask' || state.is === 'notChecked');
+  const didntRun = state.is === 'notChecked' && state.why === 'didntRun';
+  const { count } = state.unsure;
+  if (!look && !didntRun && count === 0) return null;
+  return (
+    <span className="item__badges">
+      {look && <Badge tone="person">Look here</Badge>}
+      {didntRun && <Badge tone="stopped">The check didn’t run</Badge>}
+      {count > 0 && <Badge tone="person">Undecided at {many(count, 'place', 'places')}</Badge>}
+    </span>
+  );
 }
 
 export function Group({
