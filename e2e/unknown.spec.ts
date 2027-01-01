@@ -213,7 +213,14 @@ test('R24 an audit with an answer or a draft is never removed without a question
   await button(page, 'Audit the pasted page').click();
   const ask = page.getByRole('dialog');
   await expect(ask).toContainText('“Page 1”, audit 1, has 1 half-written answer.');
-  expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([]);
+  // Six audits take too long for the list of views, so this dialog is looked at here, in every size and theme.
+  for (const theme of ['light', 'dark'])
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([]);
+      expect(await ask.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+    }
   await button(page, 'Keep it').click();
   await expect(title(page)).toContainText('Nothing found');
   await button(page, 'Audit the pasted page').click();
