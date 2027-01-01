@@ -109,9 +109,10 @@ Reading and cleaning the page happens in the tool’s own tab, before the closed
 | 200 kB | Everything larger | |
 | 1,000 tags that have to be taken out | `base`, `link` and the like, by the thousand | 32,000 `base`: 27 seconds |
 | 20,000 tags | Too many of any kind | 39,000 `div` inside each other: 9.5 seconds |
-| A first reading, in small pieces, that ends at 30,000 elements or after 1 second | A small page that grows, or tags too deep inside each other | 700 different `b` that are never closed: 37 seconds |
+| 500 tags inside each other | Tags that are never closed. A browser stops at 512 by itself | 19,000 `div` on GitHub’s computer: let through, because it read them in less than a second |
+| A first reading, in small pieces, that ends at 30,000 elements or after 1 second | A small page that grows | 700 different `b` that are never closed: 37 seconds |
 
-The page of almost 200 kB that the timing test uses has 11,908 tags, so it stays well below. With the limits, the longest that the tab stood still in our tries was 2.1 seconds: 13,000 `div` inside each other, which is let through. All of this was measured on the same laptop on December 31, 2026. A slower computer takes longer. There, a large page without any mistake can also come near the limit of 1 second: the page of the timing test needs 0.06 seconds on that laptop, and 0.6 when Chrome is slowed down six times.
+The page of almost 200 kB that the timing test uses has 11,908 tags, so it stays well below. Before the limit of 500 was added on January 1, 2027, the longest that the tab stood still in our tries was 2.1 seconds: 13,000 `div` inside each other. That page is refused now. The other times were measured on the same laptop on December 31, 2026. A slower computer takes longer. There, a large page without any mistake can also come near the limit of 1 second: the page of the timing test needs 0.06 seconds on that laptop, and 0.6 when Chrome is slowed down six times.
 
 **Why groups of rules.** Rule by rule was planned. On a page of almost 200 kB that took 29 seconds, because axe-core reads the whole page again each time. Twelve rules at a time took a few seconds. The two slow ones, color contrast and target size, run last and alone, so everything else is there if they don’t end.
 

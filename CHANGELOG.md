@@ -24,6 +24,6 @@ The first release: a proof of concept.
 - 0 of 55 questions about the tool itself are answered by a person.
 - Nobody has gone through it with a screen reader yet, and nobody who audits pages for a living has looked at it. An AI reviewer has.
 - Every page is checked at one width, 768 pixels, without its scripts and without styles and pictures from elsewhere. What is in frames and closed shadow roots isn’t checked.
-- A page with more than 20,000 tags is refused.
+- A page with more than 20,000 tags, or with more than 500 inside each other, is refused.
 - A saved report can’t be loaded back in.
 - Only Chrome was tested.

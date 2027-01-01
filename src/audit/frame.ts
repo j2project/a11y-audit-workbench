@@ -15,6 +15,8 @@ export const MOST_TAGS = 20_000;
 export const MOST_UNWANTED = 1_000;
 const MOST_ELEMENTS = 30_000;
 const MOST_TIME = 1_000;
+/** A browser stops at 512 by itself. A page that comes this far has tags that are never closed. */
+export const MOST_DEPTH = 500;
 
 export type RemovedKind = 'link' | 'base' | 'http-equiv' | 'noscript' | 'inner page' | 'name';
 export interface Removed {
@@ -49,6 +51,26 @@ export const sizeOf = (source: string) => new TextEncoder().encode(source).lengt
 /** Rounded up, so a page just over the limit doesn’t look as if it fits. */
 export const inKb = (bytes: number) => `${Math.ceil(bytes / 1000)} kB`;
 
+/** Walks through all elements once, in the order of the page. */
+function tooDeep(root: Element): boolean {
+  let at: Element | null = root;
+  let depth = 1;
+  while (at) {
+    if (depth > MOST_DEPTH) return true;
+    if (at.firstElementChild) {
+      at = at.firstElementChild;
+      depth++;
+      continue;
+    }
+    while (at && !at.nextElementSibling) {
+      at = at.parentElement;
+      depth--;
+    }
+    at = at?.nextElementSibling ?? null;
+  }
+  return false;
+}
+
 /**
  * A few kilobytes of tags that are never closed can grow into a hundred thousand elements, and deep nesting makes the
  * browser slow. The code alone doesn’t show that. So it’s read once in small pieces, which can be stopped in between.
@@ -62,7 +84,8 @@ function tangled(source: string): boolean {
     trial.write(source.slice(i, i + 2_000)); // eslint-disable-line @typescript-eslint/no-deprecated -- the only way to read a page in pieces. This one is never shown, and nothing in it runs or loads
     if (elements.length > MOST_ELEMENTS || performance.now() - start > MOST_TIME) return true;
   }
-  return false;
+  // The time alone would let a page through on a fast computer and refuse it on a slow one.
+  return tooDeep(trial.documentElement);
 }
 
 export function refusal(source: string): Refusal | null {

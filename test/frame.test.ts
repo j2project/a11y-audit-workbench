@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIMIT, MOST_TAGS, MOST_UNWANTED, policy, prepare, refusal } from '../src/audit/frame';
+import {
+  LIMIT,
+  MOST_DEPTH,
+  MOST_TAGS,
+  MOST_UNWANTED,
+  policy,
+  prepare,
+  refusal,
+} from '../src/audit/frame';
 
 const RUNNER = 'https://example.test/app/runner.js?0.1.0';
 const page = (inside: string, head = '') =>
@@ -44,6 +52,15 @@ describe('what would make the tab stand still', () => {
     // The clock stands still. Here the page is read much slower than in a browser, and this is about its elements.
     vi.spyOn(performance, 'now').mockReturnValue(0);
     expect(refusal(`<font face=Arial>${'<p>One <b>two</b></p>'.repeat(4_000)}</font>`)).toBeNull();
+  });
+
+  it('R13 refuses tags too deep inside each other, however fast the computer is', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    // The page and its body are the first two.
+    const deep = (n: number) =>
+      page('<p>x</p>' + '<div>'.repeat(n) + '</div>'.repeat(n) + '<p>x</p>');
+    expect(refusal(deep(MOST_DEPTH - 2))).toBeNull();
+    expect(refusal(deep(MOST_DEPTH - 1))).toEqual({ why: 'tangled' });
   });
 
   it('R13 refuses a page whose first reading takes longer than a second', () => {

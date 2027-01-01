@@ -53,7 +53,7 @@ npm install
 npm run dev
 ```
 
-`npm run check` runs everything: types, lint, unit tests, the build and the browser tests. The browser tests look for WCAG 2.2 AA problems in light and dark, and they check the layout at five widths from 320 to 1440 px. They use the Chrome on your computer.
+`npm run check` runs everything: types, lint, unit tests, the build and the browser tests. The browser tests look for WCAG 2.2 AA problems in light and dark, and they check the layout at five widths from 320 to 1440 px. They use the Chrome on your computer, and the full Chromium on GitHub.
 
 ## Limits
 
@@ -64,7 +64,7 @@ npm run dev
 - A pasted page runs without its scripts, and without styles and pictures from elsewhere. So colors can be judged wrong, and the tool says when. A page that is empty without its scripts can’t be checked this way, and the tool says that too.
 - What is inside a frame or a closed shadow root isn’t checked. The tool counts them above the results.
 - Every page is checked at one width, 768 pixels.
-- A large page takes a while. One of 198 kB took 8 seconds on a laptop with little else running, and 15 to 17 on the same laptop when it was busy. After 20 seconds the tool stops, and says which checks didn’t run. A page with more than 20,000 tags is refused.
+- A large page takes a while. One of 198 kB took 8 seconds on a laptop with little else running, and 15 to 17 on the same laptop when it was busy. After 20 seconds the tool stops, and says which checks didn’t run. A page with more than 20,000 tags, or with more than 500 inside each other, is refused.
 - The tool doesn’t know who gave an answer, or whether they really looked. It keeps the name.
 - Only the light or dark theme is kept. The tab keeps six audits, and asks before one with answers has to go. Loading the page again removes every audit and every answer, and a saved report can’t be loaded back in.
 - Only Chrome was tested.
