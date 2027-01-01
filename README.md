@@ -8,7 +8,7 @@ Paste a page or pick a sample, and this tool checks it for accessibility problem
 
 ![The audit of a clinic page with planted mistakes. Three piles of the same size say 11 found, 10 to ask a person, 34 not checked. Below, a finding is open, and its picture is marked on the page beside it and in the code.](docs/images/audit-of-the-flawed-page.png)
 
-> Made-up sample pages. A result here isn’t a certificate and not a legal opinion.
+> Sample pages with made-up data. A result here isn’t a certificate and not a legal opinion.
 
 ## The problem
 
