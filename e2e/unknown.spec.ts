@@ -233,8 +233,8 @@ test('R24 an audit with an answer or a draft is never removed without a question
   await audited(page);
   await expect(page.getByText(/^Page 7\./)).toBeVisible();
   await page.getByRole('link', { name: 'Compare' }).click();
+  await expect(page.locator('select option')).toHaveCount(5);
   const names = await page.locator('select option').allInnerTexts();
-  expect(names).toHaveLength(5);
   expect(names[0]).toContain('Page 2');
   // Made within the same minute, and still told apart.
   expect(new Set(names.map((n) => n.replace(/Page \d/, ''))).size).toBe(5);
