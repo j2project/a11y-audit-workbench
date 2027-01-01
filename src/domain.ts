@@ -267,7 +267,7 @@ export function whyIncomplete(a: Audit): string | null {
       : a.ended === 'stopped'
         ? 'Stopped by you. '
         : '';
-  return `${early}${many(missing, 'check', 'checks')} of ${a.rules.length} didn’t run, and what they would have looked at counts as not checked.`;
+  return `${early}${many(missing, 'check', 'checks')} of ${a.rules.length} didn’t run. Everything that is open because of that counts as not checked.`;
 }
 
 /** Answers “how bad is it?” in words, because there is no score. */

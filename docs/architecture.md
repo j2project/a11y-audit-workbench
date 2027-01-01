@@ -12,7 +12,7 @@ A tool in the browser that audits a page somebody pasted. The idea that shapes i
 |---|---|---|---|---|
 | Q1 | Honest result | 55 of 55 criteria have a state, and 0 are green without a person | Unit test | Checked on every push |
 | Q2 | A pasted page stays in | 0 requests and 0 accesses to the tool, with 8 hostile pages | Browser tests | Checked on every push |
-| Q3 | Speed | An audit of a 200 kB page ends within 5 seconds on the GitHub runner, and is stopped after 20 | Timing test | Measured, 2026-12-31: 13 seconds for 198 kB with about 10,000 elements, on a laptop that was busy with other work. So the 5 seconds aren’t shown yet. The GitHub runner hasn’t measured it, and will write its time into each log. The stop after 20 seconds is checked on every push |
+| Q3 | Speed | An audit of a 200 kB page ends within 5 seconds on the GitHub runner, and is stopped after 20 | Timing test | Measured, 2026-12-31: not met on a laptop. 8 seconds for 198 kB with 11,908 tags and 12,654 elements, on a laptop with four cores (Intel i5-8265U) and little else running. While other builds ran on it, 15 to 17 seconds, and one of eight audits was stopped at 20. The GitHub runner hasn’t measured it, and will write its time into each log. The stop after 20 seconds is checked on every push |
 | Q4 | It’s audited with itself | 0 findings on its own screens, and 55 of 55 criteria answered | axe, and [the file with answers](own-audit/README.md) | Measured, 2026-12-31: half met. 0 findings by software, checked on every push. 0 of 55 answered by a person, so this one is open |
 
 **Limits we were given:** GitHub Pages only, so no server that could load other people’s pages. axe-core 4.14. React 19.3, Vite 8.4, TypeScript 6.0: the lint tools don’t accept TypeScript 7 yet. No cost.
@@ -25,7 +25,8 @@ A tool in the browser that audits a page somebody pasted. The idea that shapes i
 **What this doesn’t solve**
 - Whether a page can be used. That takes people, among them people with disabilities.
 - Whether a page meets a law or a contract.
-- Pages that need a sign-in, a click or a server to show their content.
+- Pages that need a sign-in, a click, a script or a server to show their content. Of a page that is empty without its scripts, the tool says just that.
+- What is inside a frame or a closed shadow root. The tool counts them and says that nobody checked them.
 - What changes with the width. Every page is checked at 768 pixels.
 
 ## Context
@@ -49,7 +50,7 @@ Rounded ends are people and systems that aren’t ours. Rectangles are our code.
 flowchart TB
   %% view: parts
   accTitle: The parts of the workbench and what each may use
-  accDescr: The screens hand a page to the frame builder, which makes a closed frame with the checks inside. The receiver starts the checks, asks the frame where an element is, and takes messages only from that frame. The sorting rules turn results and answers into states for each criterion. The report and the comparison use those states.
+  accDescr: The screens hand a page to the frame builder, which refuses it or makes a closed frame with the checks inside. The receiver starts the checks, asks the frame where an element is, and takes messages only from that frame. The sorting rules turn results and answers into states for each criterion. The report and the comparison use those states.
   screens[Screens] -->|a page| builder[Frame builder]
   samples[(Sample pages)] -->|a page| builder
   builder -->|a closed frame| runner[Check runner]
@@ -67,13 +68,13 @@ flowchart TB
 |---|---|---|---|
 | Screens | `src/screens/`, `src/App.tsx`, `src/useAudits.ts`, `src/snapshot.ts` | Input, results, questions, comparison. Draws the mark over the frame. Hands over its own screen as a page, so the tool can be audited with itself | Everything below, through functions |
 | Sample pages | `public/samples/`, `src/samples.ts` | Three made-up pages, and a list of the mistakes planted in each | Nothing |
-| Frame builder | `src/audit/frame.ts`, `src/audit/places.ts` | Remembers where each tag stands in the pasted code. Cleans the page, lists what it took out, writes the content policy | Check runner, by its address |
+| Frame builder | `src/audit/frame.ts`, `src/audit/places.ts` | Refuses a page that is too large or would make the tab stand still. Remembers where each tag stands in the pasted code, except for formatting tags. Cleans the page, lists what it took out, counts the closed parts, writes the content policy | Check runner, by its address |
 | Check runner | `src/audit/runner.ts`, `src/audit/ran.ts` | Runs inside the frame, loaded before the page: axe-core in small groups of rules. Says where an element is, what the page says in its pictures, links and headings, and which connections were blocked | axe-core |
 | Receiver | `src/audit/receive.ts`, `src/audit/messages.ts` | A new key for each audit. Is it our frame, this key, the right shape? Ends an audit after 20 seconds, or when the frame loads again | Zod |
 | Criteria list | `src/criteria.ts`, `src/questions.ts` | 55 criteria, and a question for a person for each | Nothing |
-| Sorting rules | `src/domain.ts`, `src/fixes.ts` | From results, answers and the list of what was taken out to one of four states, with a repair in plain words for each rule. No page, no frame | Criteria list |
-| Report | `src/report.ts` | A file to save, as text and as HTML, and the answers alone as data | Sorting rules, criteria list |
-| Comparison | `src/compare.ts` | Repaired, new, still there, and what can’t be compared | Sorting rules |
+| Sorting rules | `src/domain.ts`, `src/fixes.ts`, `src/answers.ts`, `src/unseen.ts` | From results, answers and the list of what was taken out to one of four states, with the places nobody could decide and a repair in plain words for each rule. What no check looked at, as sentences. Adding, beginning and taking back an answer. No page, no frame | Criteria list |
+| Report | `src/report.ts`, `src/save.ts` | A file to save, as text and as HTML, and the answers alone as data | Sorting rules, criteria list |
+| Comparison | `src/compare.ts` | Repaired, new, still there, and what can’t be compared, with the reason | Sorting rules |
 
 **The rule that holds it together:** the type for a state has no value for “passed by software”. Somebody who wants to show a green check has to bring the name of a person.
 
@@ -96,6 +97,21 @@ Four layers, so one mistake isn’t enough:
 4. **The policy of the tool’s own page.** The frame inherits it, so both have to allow the runner. Its `frame-src 'none'` lets the closed frame in, because that one has no address, and stops it from loading any other page.
 
 Messages go both ways. The tool sends the key, “start”, “show this element” and “stop”. The frame sends results, where an element is, and the connections that were blocked. The mark is drawn by the tool, over the frame, so the pasted page isn’t changed while it is looked at.
+
+**How an element finds its place in the code.** Before the page is read, each tag gets a number as an attribute. Formatting tags don’t: `b`, `big`, `code`, `em`, `font`, `i`, `nobr`, `s`, `small`, `strike`, `strong`, `tt` and `u`. When one of them isn’t closed, a browser opens it again in each new paragraph, but at most three that are alike. A number would make each one different, and the page would grow far beyond what people get. A finding on such a tag names the nearest element around it. A test compares the elements with those of an untouched page.
+
+## Limits on the size of a page
+
+Reading and cleaning the page happens in the tool’s own tab, before the closed frame exists. So the stop after 20 seconds can’t help there, and the page is refused instead:
+
+| Limit | What it stops | Measured without it |
+|---|---|---|
+| 200 kB | Everything larger | |
+| 1,000 tags that have to be taken out | `base`, `link` and the like, by the thousand | 32,000 `base`: 27 seconds |
+| 20,000 tags | Too many of any kind | 39,000 `div` inside each other: 9.5 seconds |
+| A first reading, in small pieces, that ends at 30,000 elements or after 1 second | A small page that grows, or tags too deep inside each other | 700 different `b` that are never closed: 37 seconds |
+
+The page of almost 200 kB that the timing test uses has 11,908 tags, so it stays well below. With the limits, the longest that the tab stood still in our tries was 2.1 seconds: 13,000 `div` inside each other, which is let through. All of this was measured on the same laptop on December 31, 2026. A slower computer takes longer.
 
 **Why groups of rules.** Rule by rule was planned. On a page of almost 200 kB that took 29 seconds, because axe-core reads the whole page again each time. Twelve rules at a time took a few seconds. The two slow ones, color contrast and target size, run last and alone, so everything else is there if they don’t end.
 
@@ -184,10 +200,13 @@ sequenceDiagram
 |---|---|---|
 | The page tries to send something | Nothing leaves. A line names the connection that was blocked | R9 |
 | The frame loads a second time | The audit ends and says why. Its results are thrown away | R7 |
-| One single rule doesn’t end | The tool takes the frame away after 20 seconds without an answer. In Chrome the frame has a process of its own, so the tool stays usable meanwhile. In a browser that puts both into one process, the tab stands still until that rule ends | R11 |
+| One single rule doesn’t end | The tool takes the frame away after 20 seconds without an answer. In Chrome the frame has a process of its own, so the tool stays usable while the checks run. In a browser that puts both into one process, the tab stands still until that rule ends | R11 |
 | Styles from elsewhere are missing | “Colors may differ from the real page”, beside each color finding | R9 |
 | Results from another window, or without the key | They’re thrown away | R10 |
-| Too large | The size, the limit, and what to do | R13 |
+| Too large, or too many tags | The size or the number, the limit, and what to do. Nothing is checked | R13 |
+| The page would make the tab stand still | The likely reason: tags that are never closed, or too deep inside each other | R13 |
+| The page is empty, or has frames or closed parts | A note above the results and at the start of the report, and a headline that says so | R23 |
+| No room for one more audit | A question before one with answers goes, and a way to save its report | R24 |
 
 There is no states view: the four states of a criterion are in the specification, section 3. They change only when a page is audited again or a person answers.
 

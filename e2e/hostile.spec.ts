@@ -97,7 +97,7 @@ for (const { name, code } of HOSTILE)
     await expect(
       page.getByRole('button', { name: /^Images must have alternative text/ }).last(),
     ).toBeVisible();
-    await expect(page.getByText(/didn’t run, and what they would/)).toHaveCount(0);
+    await expect(page.getByText(/didn’t run\. Everything/)).toHaveCount(0);
     await stillWorks(page);
   });
 
@@ -174,6 +174,20 @@ test('R9 names what was blocked, and says that colors may differ', async ({ page
   ).toBeVisible();
   await page.getByRole('button', { name: /color contrast/ }).click();
   await expect(page.getByText('Colors may differ from the real page')).toBeVisible();
+});
+
+test('R7 R11 no name that a form can carry knocks out a check', async ({ page }) => {
+  await page.goto('/');
+  const names = await page.evaluate(() => {
+    const all: string[] = [];
+    for (let o: unknown = HTMLFormElement.prototype; o; o = Object.getPrototypeOf(o))
+      all.push(...Object.getOwnPropertyNames(o));
+    return all.filter((name) => /^[a-z]\w*$/i.test(name));
+  });
+  expect(names.length).toBeGreaterThan(300);
+  const form = (name: string) => `<form><input name="${name}" aria-label="${name}"></form>`;
+  await auditCode(page, wrap(names.map(form).join('')));
+  await expect(page.getByText(/didn’t run\. Everything/)).toHaveCount(0);
 });
 
 /** A message in exactly the shape the tool takes. In each test below, only the one thing that is named is wrong with it. */

@@ -59,6 +59,12 @@ async function pictureQuestion(page: Page) {
 const WITHOUT_STYLES =
   '<!doctype html><html lang="en"><head><title>Opening hours</title><link rel="stylesheet" href="https://styles.example/site.css"></head><body><main><h1>Opening hours</h1><p style="color:#999">Monday to Friday</p></main></body></html>';
 
+const EMPTY =
+  '<!doctype html><html lang="en"><head><title>Opening hours</title></head><body><div id="root"></div><script src="app.js"></script></body></html>';
+
+const IN_PARTS =
+  '<!doctype html><html lang="en"><head><title>Opening hours</title></head><body><main><h1>Opening hours</h1><p style="color:#999">Monday to Friday</p><p style="color:#999;background:linear-gradient(#fff,#eee)">Closed on <strong>January 1</strong></p><iframe title="Map" src="https://map.example/"></iframe><div><template shadowrootmode="closed"><p>Call us</p></template></div></main><script>1</script></body></html>';
+
 /**
  * The shared test writes the theme into the storage of every frame that opens, also of the closed one. There the browser
  * refuses, and it has to: that is R7. So this one message isn’t an error of the view. Every other one is handed on through
@@ -122,6 +128,17 @@ const LIST: readonly View[] = [
     },
   },
   { name: 'A page without its styles', path: '/', go: (p) => auditCode(p, WITHOUT_STYLES) },
+  { name: 'A page that is empty without its scripts', path: '/', go: (p) => auditCode(p, EMPTY) },
+  {
+    name: 'Parts that nobody checked, and an undecided place beside a problem',
+    path: '/',
+    go: async (p) => {
+      await auditCode(p, IN_PARTS);
+      await button(p, /^1\.4\.3: the question/).click();
+      await button(p, /^Place 1 of 2/).click();
+      await expect(p.locator('.page__mark')).toBeVisible();
+    },
+  },
   {
     name: 'A page that loaded twice',
     path: '/',
@@ -147,6 +164,32 @@ const LIST: readonly View[] = [
       await auditSample(p, 'repaired');
       await button(p, 'Compare with the audit before').click();
       await expect(p.getByRole('heading', { level: 1 })).toContainText('repaired');
+    },
+  },
+  {
+    name: 'Compare with a page that says less',
+    path: '/',
+    go: async (p) => {
+      await auditSample(p, 'flawed');
+      await button(p, 'Audit another page').click();
+      await auditCode(p, EMPTY);
+      await p.getByRole('link', { name: 'Compare' }).click();
+      await expect(p.getByRole('heading', { level: 1 })).toContainText('can’t be compared');
+    },
+  },
+  {
+    name: 'Before an audit is removed',
+    path: '/',
+    go: async (p) => {
+      for (let n = 1; n <= 6; n++) {
+        // Only an audit with something of a person in it is asked about, so each of the six has it.
+        await auditCode(p, WITHOUT_STYLES);
+        await button(p, /^1\.4\.3: the question/).click();
+        await p.getByLabel('What did you look at?').fill('Half a sentence');
+        await button(p, 'Audit another page').click();
+      }
+      await button(p, 'Audit the pasted page').click();
+      await expect(p.getByRole('dialog')).toBeVisible();
     },
   },
   { name: 'No results yet', path: '/#/results' },

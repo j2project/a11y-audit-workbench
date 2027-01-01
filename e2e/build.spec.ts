@@ -31,7 +31,7 @@ test('Q3 the time for a page of almost 200 kB is written down, and it never take
   // How fast it is depends on the computer. That it ends doesn’t. The rest is room for a busy one.
   expect(seconds).toBeLessThan(35);
   console.log(`An audit of a page of 198 kB took ${seconds.toFixed(1)} seconds`);
-  const missing = await page.getByText(/didn’t run, and what they would/).count();
+  const missing = await page.getByText(/didn’t run\. Everything/).count();
   console.log(missing ? 'It was stopped at the limit' : 'It was checked to the end');
 });
 

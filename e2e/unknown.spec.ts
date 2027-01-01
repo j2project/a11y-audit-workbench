@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { button, count, pile, save, title, toasts } from './helpers';
@@ -211,7 +212,8 @@ test('R24 an audit with an answer or a draft is never removed without a question
   await page.getByLabel('Name for the report').fill('Page 7');
   await button(page, 'Audit the pasted page').click();
   const ask = page.getByRole('dialog');
-  await expect(ask).toContainText('“Page 1”');
+  await expect(ask).toContainText('“Page 1”, audit 1, has 1 half-written answer.');
+  expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([]);
   await button(page, 'Keep it').click();
   await expect(title(page)).toContainText('Nothing found');
   await button(page, 'Audit the pasted page').click();

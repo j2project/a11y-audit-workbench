@@ -122,7 +122,7 @@ function closedParts(root: Document | DocumentFragment): number {
 
 /** Names that would hide a part of a form from the checks. A form shows its fields under their names. */
 const FORM_PARTS = new Set(
-  'attributes childNodes children classList className closest contains firstChild firstElementChild getAttribute getBoundingClientRect getClientRects getRootNode hasAttribute hasAttributes hasChildNodes id isConnected lastChild localName matches namespaceURI nextSibling nodeName nodeType nodeValue offsetHeight offsetParent offsetWidth ownerDocument parentElement parentNode previousSibling querySelector querySelectorAll removeAttribute setAttribute shadowRoot style tagName textContent'.split(
+  'attributes childNodes children classList className closest compareDocumentPosition contains firstChild firstElementChild getAttribute getBoundingClientRect getClientRects getRootNode hasAttribute hasAttributes hasChildNodes id isConnected lastChild localName matches namespaceURI nextSibling nodeName nodeType nodeValue offsetHeight offsetParent offsetWidth ownerDocument parentElement parentNode previousSibling querySelector querySelectorAll removeAttribute setAttribute shadowRoot style tagName textContent'.split(
     ' ',
   ),
 );

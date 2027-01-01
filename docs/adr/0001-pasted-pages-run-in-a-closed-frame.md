@@ -31,6 +31,8 @@ So the decision stands.
 ## What follows
 - Color findings carry a warning when styles were missing.
 - Eight hostile pages belong to the tests.
+- What the frame can’t show has to be said: an empty page, pages in frames, closed shadow roots.
+- The page is read in the tool’s own tab before the frame exists. So it needs limits of its own, and the architecture has them.
 
 ## When to look again
 When an update of axe-core or of a browser gives other results in the frame than on an open page.

@@ -18,9 +18,9 @@ A tool says “0 problems”, and the page gets called accessible. But software 
 
 ![Three piles of the same size: found, needs a person, not checked.](docs/images/architecture.svg)
 
-- **Three piles in the same size.** Each of the 55 criteria of WCAG 2.2, levels A and AA, is in one of them: found, ask a person, or not checked. What is unknown takes up as much room as what was found.
+- **Three piles in the same size.** Each of the 55 criteria of WCAG 2.2, levels A and AA, is in one of them: found, ask a person, or not checked. What is unknown takes up as much room as what was found. Places where a check couldn’t decide stay visible, also beside a problem.
 - **No score, and no green from software alone.** “Software found nothing” leads to a question. Only an answer with a name, a date and a note moves a criterion on.
-- **55 questions in plain words.** “Put the mouse away. Can you reach and use everything with Tab, Enter, Space and the arrow keys?” Beside the question stands what the code says, such as each picture and its text.
+- **55 questions in plain words.** “Go through the page with Tab. Can you always see where you are?” Beside the question stands what the code says, such as each picture and its text.
 - **The page and the finding side by side.** Choose a finding, and it’s marked on the page and in the code, with who is stopped by it and how to repair it.
 - **A closed frame.** A pasted page isn’t trusted. It runs without its own scripts and without a network, and it can’t reach the tool.
 
@@ -58,14 +58,15 @@ npm run dev
 ## Limits
 
 - **The tool’s own audit is only half done: 0 of 55 answered by a person.** Software found nothing on its screens, and this tool exists because that isn’t enough. [How the answers get in](docs/own-audit/README.md).
-- Nobody has gone through it with a screen reader yet, and nobody who audits pages for a living has looked at it.
+- Nobody has gone through it with a screen reader yet, and nobody who audits pages for a living has looked at it. An independent AI reviewer has. [What it found](docs/defects.md) is repaired.
 - The clinic and its pages are made up. The mistakes in them were planted.
 - The checks are those of axe-core. What it doesn’t know, this tool doesn’t find.
-- A pasted page runs without its scripts, and without styles and pictures from elsewhere. So colors can be judged wrong, and the tool says when.
+- A pasted page runs without its scripts, and without styles and pictures from elsewhere. So colors can be judged wrong, and the tool says when. A page that is empty without its scripts can’t be checked this way, and the tool says that too.
+- What is inside a frame or a closed shadow root isn’t checked. The tool counts them above the results.
 - Every page is checked at one width, 768 pixels.
-- A large page takes a while. One of 198 kB took 13 seconds on a busy laptop. After 20 seconds the tool stops, and says which checks didn’t run.
+- A large page takes a while. One of 198 kB took 8 seconds on a laptop with little else running, and 15 to 17 on the same laptop when it was busy. After 20 seconds the tool stops, and says which checks didn’t run. A page with more than 20,000 tags is refused.
 - The tool doesn’t know who gave an answer, or whether they really looked. It keeps the name.
-- Only the light or dark theme is kept. Loading the page again removes every audit and every answer, and a saved report can’t be loaded back in.
+- Only the light or dark theme is kept. The tab keeps six audits, and asks before one with answers has to go. Loading the page again removes every audit and every answer, and a saved report can’t be loaded back in.
 - Only Chrome was tested.
 
 ## Related work
