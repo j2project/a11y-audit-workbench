@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIMIT, MOST_TAGS, MOST_UNWANTED, policy, prepare, refusal } from '../src/audit/frame';
 
 const RUNNER = 'https://example.test/app/runner.js?0.1.0';
@@ -22,6 +22,8 @@ describe('what is refused', () => {
 });
 
 describe('what would make the tab stand still', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('R13 refuses too many tags, and too many of those that are taken out, with their number', () => {
     expect(refusal('<i>x</i>'.repeat(MOST_TAGS + 1))).toEqual({
       why: 'tooManyTags',
@@ -38,8 +40,18 @@ describe('what would make the tab stand still', () => {
       why: 'tangled',
     }));
 
-  it('R13 takes an old page with a formatting tag around everything', () =>
-    expect(refusal(`<font face=Arial>${'<p>One <b>two</b></p>'.repeat(4_000)}</font>`)).toBeNull());
+  it('R13 takes an old page with a formatting tag around everything', () => {
+    // The clock stands still. Here the page is read much slower than in a browser, and this is about its elements.
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    expect(refusal(`<font face=Arial>${'<p>One <b>two</b></p>'.repeat(4_000)}</font>`)).toBeNull();
+  });
+
+  it('R13 refuses a page whose first reading takes longer than a second', () => {
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (time += 600));
+    expect(refusal(page('x'.repeat(1_000)))).toBeNull();
+    expect(refusal(page('x'.repeat(5_000)))).toEqual({ why: 'tangled' });
+  });
 });
 
 describe('the content policy', () => {
